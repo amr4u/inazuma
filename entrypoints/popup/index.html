@@ -20,6 +20,11 @@
   </section>
   <section id="ready" hidden>
     <label>目前 Profile <select id="profiles"></select></label>
+    <section id="quick" hidden>
+      <strong id="quick-site"></strong>
+      <p class="small">直接填入此網站已記住的空白欄位，僅使用本機資料。</p>
+      <button id="quick-fill" type="button" class="primary">一鍵填入已記住的欄位</button>
+    </section>
     <label class="inline"><input id="overwrite" type="checkbox" />列出已有內容的欄位（逐欄確認）</label>
     <label class="inline" id="cloud-label" hidden><input id="cloud" type="checkbox" />啟用 Cloudflare 輔助（傳送分類提示，可能計費）</label>
     <button id="fill" type="button" class="primary">預覽目前頁面</button>
@@ -29,6 +34,7 @@
       <details id="corrections">
         <summary id="mapping-summary">校正欄位</summary>
         <p class="small">只對目前網站與 Profile 生效。儲存後會在本機重新配對，請再確認預覽。無法唯一識別的欄位不會列出。</p>
+        <button id="copy-matches" type="button">帶入已勾選的本機配對</button>
         <div id="mappings"></div>
         <button id="save-mappings" type="button" class="primary" disabled>記住配對並更新預覽</button>
         <button id="forget" type="button" class="danger">清除此網站的配對</button>

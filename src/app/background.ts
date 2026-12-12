@@ -1,6 +1,6 @@
 import {localPlan,eligible} from '../decision/local';
 import { createMappings, fingerprintFields, mappingChoices, recalledKeys } from '../decision/site-mappings';
-import type { MappingEdit, Preview, FillReport, PageSnapshot, Profile, RpcRequest, RpcResponse } from '../common/types';
+import type { QuickSite, MappingEdit, Preview, FillReport, PageSnapshot, Profile, RpcRequest, RpcResponse } from '../common/types';
 import { BrowserProfileRepository } from '../profile/repository';
 import { ProfileVault } from '../profile/vault';
 import { ProfileService } from '../profile/service';
@@ -123,14 +123,36 @@ async function apply(token:string,ids:string[]):Promise<FillReport> {
   return browser.tabs.sendMessage(tab,{type:'apply',actions});
 }
 
+async function fillRemembered(site:QuickSite):Promise<FillReport> {
+  const result=await preview(false,false);
+  const current=checkPreview(result.token,await activeTab());
+  if(site.origin!==result.origin || site.tab!==current.tab || site.profileId!==current.profileId) {
+    invalidate();
+    throw new Error('網站或 Profile 已切換，請重新預覽');
+  }
+  const ids=result.rows.filter(r=>r.remembered && !r.assisted && !r.occupied).map(r=>r.fieldId);
+  if(!ids.length) {
+    invalidate();
+    throw new Error('沒有符合記憶的空白欄位，請預覽目前頁面');
+  }
+  return apply(result.token,ids);
+}
+
 async function respond(request: RpcRequest): Promise<unknown> {
   if (['lock','unlock','createVault','importVault','selectProfile','saveProfile','removeProfile','saveProvider'].includes(request.type)) invalidate();
   switch (request.type) {
     case 'status': {
       const exists = await vault.exists();
+      const [active] = vault.isUnlocked() ? await browser.tabs.query({active:true,currentWindow:true}) : [];
       const unlocked = vault.isUnlocked();
       const doc = unlocked ? vault.read() : null;
-      return { exists, unlocked, profiles:doc?.profiles.map(p => ({ id:p.id,name:p.name,fieldCount:p.fields.length })) ?? [],
+      let quickSite:QuickSite|undefined;
+      if(active?.id!==undefined && active.url?.startsWith('https://') && doc?.activeProfileId) {
+        const origin=new URL(active.url).origin;
+        if(doc.siteMappings?.some(m=>m.profileId===doc.activeProfileId && m.origin===origin && m.key))
+          quickSite={origin,profileId:doc.activeProfileId,tab:active.id};
+      }
+      return { exists, unlocked, quickSite, profiles:doc?.profiles.map(p => ({ id:p.id,name:p.name,fieldCount:p.fields.length })) ?? [],
         activeProfileId: doc?.activeProfileId ?? null, providerConfigured:Boolean(doc?.providers.some(p => p.accountId && p.token)) };
     }
     case 'createVault': await vault.create(request.password); return null;
@@ -146,6 +168,7 @@ async function respond(request: RpcRequest): Promise<unknown> {
     case 'getProvider': return profiles.getProviderSummary();
     case 'saveProvider': await profiles.saveProvider(request.accountId, request.token); return null;
     case 'preview': return preview(Boolean(request.overwrite),Boolean(request.cloud));
+    case 'fillRemembered': return fillRemembered(request.site);
     case 'saveMappings': return updateMappings(request.token,request.edits??[]);
     case 'forgetSite': return updateMappings(request.token);
     case 'apply': return apply(request.token,request.ids);

@@ -94,6 +94,8 @@ export interface VaultDocument {
   activeProviderId: string | null;
 }
 
+export interface QuickSite { origin:string; profileId:string; tab:number }
+
 export type RpcRequest =
   | { type: 'status' }
   | { type: 'createVault'; password: string }
@@ -109,6 +111,7 @@ export type RpcRequest =
   | { type: 'getProvider' }
   | { type: 'saveProvider'; accountId: string; token?: string }
   | { type: 'preview'; overwrite?: boolean; cloud?:boolean }
+  | { type: 'fillRemembered'; site:QuickSite }
   | { type: 'saveMappings'; token:string; edits:MappingEdit[] }
   | { type: 'forgetSite'; token:string }
   | { type: 'apply'; token:string; ids:string[] }

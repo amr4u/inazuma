@@ -35,3 +35,6 @@ button:disabled { opacity:.55; cursor:wait; }
 #mappings label { display:block; margin:0 0 10px; }
 #mappings select { width:100%; min-width:0; font-weight:400; }
 #review button:disabled { cursor:default; }
+#quick { padding:10px; background:color-mix(in srgb,#245db8 9%,transparent); border-radius:8px; overflow-wrap:anywhere; }
+#quick p { margin:4px 0 8px; }
+#copy-matches { margin-bottom:10px; }

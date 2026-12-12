@@ -18,7 +18,7 @@
     ProfileService.getSchema(activeProfile)
          │                          │
          ▼                          ▼
-    localPlan ──→ 未配對且已授權 → DecisionEngine → Cloudflare
+    localPlan + 網站記憶 ──→ 未配對且已授權 → DecisionEngine → Cloudflare
          │                              （固定分類詞與標準鍵）
          ▼
     DecisionPlan → validate → Action Resolver ← ProfileService.get(activeProfile)
@@ -32,6 +32,8 @@
 ```
 
 - Capture 負責蒐集可操作候選欄位、附近文字、型別與選項；不把特定網站欄位名稱寫死。
+- 網站記憶以來源、Profile ID 和欄位特徵摘要配對。使用者明確記住的選擇或略過優先於自動判斷。同一頁面無法區分的重複欄位不採用記憶。
+- 回訪時點選「一鍵填入已記住的欄位」即表示確認本次寫入。背景程序在本機重新分析，確認分頁、來源及 Profile 一致後，只套用已記住且仍為空白的欄位。此操作不啟用 Cloudflare。
 - 本機先建立 DecisionPlan。使用者另外啟用時，Cloudflare 只對未配對欄位提供建議。背景程序只採用分數達 0.9 的建議，且需使用者勾選。門檻未經實機校準。
 - Cloudflare 請求使用固定詞彙、欄位結構與標準鍵。網址、標題、原始標籤、選項及自訂欄位內容不傳送。
 - Resolve/Executor 只在本地從解鎖的 Profile 取值並操作 DOM。填寫完畢不自動提交。
@@ -74,7 +76,7 @@ entrypoints          （WXT 背景／內容／Popup／Options 入口）
 1. **新 Decision API**：實作 `DecisionProvider`，由 Adapter 處理 API 的批次與回應差異；共通決策介面不預設一定有機率分數。
 2. **新金鑰方案**：實作 `KeyProvider`，並提供既有 Envelope 轉移／重新包裝流程，避免綁死 Passkey 或 OS KeyStore。
 3. **新 Profile 格式**：升級文件版本與遷移程式；保留自訂欄位和多份 Profile。
-4. **複雜 DOM**：在 Page Capture 與 Action Executor 擴充 Shadow DOM、iframe、多步驟表單；不修改 Vault 邏輯。
+4. **複雜 DOM**：在 Page Capture 與 Action Executor 擴充 iframe、多步驟表單；不修改 Vault 邏輯。
 
 ## 測試與已知限制
 

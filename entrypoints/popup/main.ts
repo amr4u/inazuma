@@ -1,18 +1,26 @@
 import { rpc } from '../../src/app/rpc';
-import type { ProfileSummary, Preview, FillReport } from '../../src/common/types';
+import type { QuickSite, ProfileSummary, Preview, FillReport } from '../../src/common/types';
 
-interface Status { exists:boolean; unlocked:boolean; profiles:ProfileSummary[]; activeProfileId:string|null; providerConfigured:boolean }
+let quickSite:QuickSite|undefined;
+interface Status { quickSite?:QuickSite; exists:boolean; unlocked:boolean; profiles:ProfileSummary[]; activeProfileId:string|null; providerConfigured:boolean }
 const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const message = (text: string, error=false) => { element('message').textContent=text; element('message').className=`status ${error?'error':''}`; };
-const busy = (value:boolean) => { (element<HTMLButtonElement>('fill')).disabled=value; (element<HTMLButtonElement>('unlock')).disabled=value; };
+function busy(value:boolean){
+  for(const id of ['fill','unlock','quick-fill','undo','profiles','overwrite','cloud'])
+    element<HTMLButtonElement|HTMLInputElement|HTMLSelectElement>(id).disabled=value;
+}
 
 async function load(): Promise<void> {
+  quickSite=undefined;
   resetReview();
   const state = await rpc<Status>({type:'status'});
   element('uninitialized').hidden = state.exists;
   element('locked').hidden = !state.exists || state.unlocked;
   element('ready').hidden = !state.unlocked;
   if (!state.unlocked) return;
+  quickSite=state.quickSite;
+  element('quick-site').textContent=quickSite?.origin??'';
+  element('quick').hidden=!quickSite;
   const select = element<HTMLSelectElement>('profiles');
   select.replaceChildren(...state.profiles.map(p => {
     const option = document.createElement('option'); option.value=p.id; option.textContent=`${p.name}（${p.fieldCount} 欄位）`; return option;
@@ -48,6 +56,7 @@ function resetReview(){
   element('forget-prompt').hidden=true;
   element('review').hidden=true;
   token='';
+  element('quick').hidden=!quickSite;
 }
 for(const id of ['overwrite','cloud','profiles','lock']) element(id).addEventListener(id==='lock'?'click':'change',resetReview);
 element('cancel').addEventListener('click',()=>{ resetReview();message('已取消'); });
@@ -80,6 +89,7 @@ function updateButtons(){
 function renderReview(result:Preview,unchecked=new Set<string>(),notice=''){
   resetReview();
   token=result.token;
+  element('quick').hidden=true;
   element('origin').textContent=result.origin;
   for(const row of result.rows) {
     const label=document.createElement('label');
@@ -97,11 +107,17 @@ function renderReview(result:Preview,unchecked=new Set<string>(),notice=''){
   const matched=new Set(result.rows.map(row=>row.fieldId));
   const names=new Map(result.choices.map(c=>[c.key,c.label]));
   const sorted=result.mappings.slice().sort((a,b)=>Number(matched.has(a.fieldId))-Number(matched.has(b.fieldId)));
+  const local=new Set(result.rows.filter(r=>!r.remembered && !r.assisted && !r.occupied).map(r=>r.fieldId));
+  let available=0;
   for(const field of sorted){
     const label=document.createElement('label');
     label.textContent=(matched.has(field.fieldId)?'':'未填 · ')+field.label;
     const select=document.createElement('select');
     select.name=field.fieldId;
+    if(local.has(field.fieldId) && field.key && names.has(field.key)){
+      select.dataset.local=field.key;
+      available++;
+    }
     const current=field.key ? names.get(field.key)||field.key : field.remembered?'略過':'尚未配對';
     select.add(new Option((field.remembered?'已記住 · ':'目前 · ')+current,''));
     select.add(new Option('在此網站略過這一欄','-'));
@@ -111,6 +127,7 @@ function renderReview(result:Preview,unchecked=new Set<string>(),notice=''){
     label.append(select);
     element('mappings').append(label);
   }
+  element('copy-matches').hidden=!available;
   const canEdit=!!(result.mappings.length || result.siteCount);
   element('corrections').hidden=!canEdit;
   element('mapping-summary').textContent='校正欄位 · 此網站已記住 '+result.siteCount+' 項';
@@ -133,6 +150,7 @@ async function changeMappings(forget:boolean){
   try {
     const result=await rpc<Preview>(forget?{type:'forgetSite',token:current}:{type:'saveMappings',token:current,edits});
     if(token!==current) return;
+    quickSite=undefined; // Refresh the site shortcut on the next popup open.
     const unmatched=edits.filter(e=>e.key && !result.rows.some(row=>row.fieldId===e.fieldId)).length;
     const notice=forget?'已清除。':'已儲存 '+edits.length+' 項。'+(unmatched?'有 '+unmatched+' 欄無法產生符合格式的值。':'');
     renderReview(result,unchecked,notice);
@@ -140,25 +158,40 @@ async function changeMappings(forget:boolean){
     if(token===current){ resetReview(); message(e instanceof Error ? e.message:'儲存失敗',true); }
   } finally {busy(false);}
 }
+element('copy-matches').addEventListener('click',()=>{
+  const ids=new Set(Array.from(element('rows').querySelectorAll<HTMLInputElement>('input:checked'),n=>n.value));
+  let count=0;
+  element('mappings').querySelectorAll<HTMLSelectElement>('select[data-local]').forEach(node=>{
+    if(!node.value && ids.has(node.name)){
+      node.value=node.dataset.local!;
+      count++;
+    }
+  });
+  updateButtons();
+  message(count?'帶入 '+count+' 項。確認後請按「記住配對並更新預覽」。':'沒有可帶入的新配對。');
+});
 element('mappings').addEventListener('change',updateButtons);
 element('save-mappings').addEventListener('click',()=>void changeMappings(false));
 element('forget').addEventListener('click',()=>{element('forget-prompt').hidden=false;});
 element('keep').addEventListener('click',()=>{element('forget-prompt').hidden=true;});
 element('confirm-forget').addEventListener('click',()=>void changeMappings(true));
 
-async function perform(undo:boolean) {
+async function perform(undo:boolean,site?:QuickSite) {
   const ids=Array.from(element('rows').querySelectorAll<HTMLInputElement>('input:checked'),node=>node.value);
-  if(!undo && !ids.length) return message('請勾選要填的欄位',true);
+  if(!undo && !site && !ids.length) return message('請勾選要填的欄位',true);
   const current=token;
   resetReview();
   busy(true);
   try {
     message('正在核對結果…');
-    const report=await rpc<FillReport>(undo?{type:'undo'}:{type:'apply',token:current,ids});
+    const report=await rpc<FillReport>(site?{type:'fillRemembered',site}:undo?{type:'undo'}:{type:'apply',token:current,ids});
     message((undo?'已復原 ':'已填寫 ')+report.applied+' 欄，略過 '+report.skipped+' 欄。'+report.details.slice(0,2).join('、'));
   } catch(e) { message(e instanceof Error ? e.message:'操作失敗',true); }
   finally {busy(false);}
 }
+element('quick-fill').addEventListener('click',()=>{
+  if(quickSite && !token) void perform(false,quickSite);
+});
 element('apply').addEventListener('click',()=>void perform(false));
 element('undo').addEventListener('click',()=>void perform(true));
 void load().catch(e=>message(String(e),true));
