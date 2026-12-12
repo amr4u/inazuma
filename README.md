@@ -61,12 +61,21 @@
 ```bash
 npm ci --ignore-scripts    # 依 package-lock.json 安裝固定依賴
 npm test                   # 單元測試 + 背景程序整合模擬 + release 安全檢查
+npm run test:usage         # 離線建立 Clef 測試請求，不會連線
 npm run dev                # WXT Firefox 開發模式（需 npm install）
 npm run build              # WXT Firefox MV2 正式建置
 npm run build:offline      # 無 npm 網路時，用 TypeScript 打包到 dist-firefox-offline/
 ```
 
-`build:offline` 是僅供本專案使用的簡易備援建置器，不是通用 bundler。原型 release 會執行 `npm test` 及固定版本 `web-ext@10.5.0` 的 `lint --self-hosted --warnings-as-errors`。**Firefox 安裝後端到端操作及 Cloudflare 真實 API 仍待驗證**。
+`build:offline` 是僅供本專案使用的簡易備援建置器，不是通用 bundler。原型 release 會執行 `npm test` 及固定版本 `web-ext@10.5.0` 的 `lint --self-hosted --warnings-as-errors`。**在 Firefox 安裝後的端到端操作仍待驗證。**
+
+### Clef Omni 用量測試
+
+預設離線，只用虛構欄位，透過現有本機配對及 Cloudflare Adapter 組出請求。requestBytes 是請求大小，usage 為 null 表示沒有取得用量，不能視為零。這個工具不讀取 Firefox 的 Profile 或儲存的憑證。
+
+需要實測時，在本機環境設定 `CLOUDFLARE_ACCOUNT_ID` 與 `CLOUDFLARE_API_TOKEN`，再執行 `npm run test:usage -- --live`。每次最多送出一個請求、一題，可能計費，不自動重試。請勿把憑證寫入程式碼。此模式不會由 `npm test` 或發布流程啟用。
+
+2026-12-12 單次紀錄（填表程式版本 `14c35bc`）使用「姓、名、電話番号、Contact mail」四個虛構欄位。本機辨識前三欄，Clef Omni 收到最後一題的分類提示及四個可選 Profile 鍵。回應 HTTP 200，回報輸入 278 tokens、輸出 0 tokens。模型選擇 email，信心 0.7999，低於預覽採用門檻 0.9。此結果只適用於該請求，不代表整份表單的平均用量。
 
 ## Mozilla unlisted 簽署與 GitHub 原型 release
 

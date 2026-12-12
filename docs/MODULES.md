@@ -35,7 +35,7 @@
 
 ## 已知尚未完成（請勿誤認為正式版）
 
-- Clef-omni 真實帳號端到端測試（需使用者 API Token）。
+- Clef Omni 已用虛構資料完成單題用量實測（見 README）。Firefox 安裝後的端到端驗證與真實 API 壓力測試仍待進行。
 - Firefox Desktop／Firefox Android 的真實瀏覽器測試及手機 UI 微調。
 - 複雜自訂日期選擇器與 React Select、Shadow DOM、iframe 支援。
 - 手機上中斷後自動重新分析頁面、選項的第二階段 AI 判斷。

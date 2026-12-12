@@ -9,6 +9,7 @@
     "zip": "wxt zip -b firefox --mv2",
     "build:offline": "node scripts/build-offline.cjs",
     "test": "tsc -p tsconfig.test.json && node scripts/build-offline.cjs && node --test tests/*.test.cjs",
+    "test:usage": "tsc -p tsconfig.test.json && node scripts/clef-usage.cjs",
     "typecheck:core": "tsc -p tsconfig.test.json --noEmit"
   },
   "devDependencies": {
