@@ -77,7 +77,16 @@ export interface ProviderConfig {
   token: string;
 }
 
+export interface SiteMapping {
+  origin:string;
+  profileId:string;
+  fingerprint:string;
+  key:string|null; // null is an explicit, persistent "skip"
+}
+export interface MappingEdit { fieldId:string; key:string|null }
+
 export interface VaultDocument {
+  siteMappings?: SiteMapping[];
   schemaVersion: 1;
   profiles: Profile[];
   activeProfileId: string | null;
@@ -100,6 +109,8 @@ export type RpcRequest =
   | { type: 'getProvider' }
   | { type: 'saveProvider'; accountId: string; token?: string }
   | { type: 'preview'; overwrite?: boolean; cloud?:boolean }
+  | { type: 'saveMappings'; token:string; edits:MappingEdit[] }
+  | { type: 'forgetSite'; token:string }
   | { type: 'apply'; token:string; ids:string[] }
   | { type: 'undo' };
 
@@ -107,7 +118,10 @@ export interface Preview {
   token:string;
   origin:string;
   analyzed:number;
-  rows:Array<{fieldId:string;label:string;value:string;occupied:boolean;assisted:boolean}>;
+  rows:Array<{fieldId:string;label:string;value:string;occupied:boolean;assisted:boolean;remembered:boolean}>;
+  mappings:Array<{fieldId:string;label:string;remembered:boolean;key:string|null;emailOnly:boolean}>;
+  choices:Array<{key:string;label:string}>;
+  siteCount:number;
 }
 
 export type RpcResponse<T = unknown> = { ok: true; data: T } | { ok: false; error: string };

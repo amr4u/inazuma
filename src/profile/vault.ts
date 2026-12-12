@@ -14,6 +14,7 @@ export class ProfileVault {
   private dek: CryptoKey | null = null;
   private envelope: EncryptedVault | null = null;
   private lastAccess = 0;
+  private writing = false;
   private readonly idleLimit = 15 * 60_000;
 
   constructor(private readonly repository: ProfileRepository,
@@ -114,13 +115,23 @@ export class ProfileVault {
   /** Persist before exposing modified state, so partial write failures cannot leave stale state. */
   async update(change: (draft: VaultDocument) => void): Promise<void> {
     if (!this.isUnlocked() || !this.dek || !this.envelope) throw new Error('Profile 已鎖定');
-    const next = structuredClone(this.doc!);
-    change(next);
-    const data = await seal(this.dek, toBytes(next), DATA_CONTEXT);
-    const updated: EncryptedVault = { ...this.envelope, data };
-    await this.repository.write(updated);
-    this.doc = next;
-    this.envelope = updated;
-    this.touch();
+    if (this.writing) throw new Error('正在儲存其他變更，請稍後再試');
+    this.writing = true;
+    const key = this.dek;
+    const original = this.envelope;
+    try {
+      const next = structuredClone(this.doc!);
+      change(next);
+      const data = await seal(key, toBytes(next), DATA_CONTEXT);
+      if (this.dek !== key) throw new Error('資料庫已鎖定或切換');
+      const updated: EncryptedVault = { ...original, data };
+      await this.repository.write(updated);
+      if (this.dek !== key) return; // A lock during storage I/O must stay in effect.
+      this.doc = next;
+      this.envelope = updated;
+      this.touch();
+    } finally {
+      this.writing = false;
+    }
   }
 }

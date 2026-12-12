@@ -29,3 +29,9 @@ button:disabled { opacity:.55; cursor:wait; }
 #rows { max-height:175px; overflow:auto; }
 #rows label { margin:0; padding:8px 0; border-bottom:1px solid #8884; }
 #review button, #undo { margin-top:8px; }
+#corrections { margin-top:10px; border:1px solid #8886; border-radius:8px; padding:8px; }
+#corrections summary { cursor:pointer; font-weight:600; }
+#mappings { max-height:180px; overflow:auto; }
+#mappings label { display:block; margin:0 0 10px; }
+#mappings select { width:100%; min-width:0; font-weight:400; }
+#review button:disabled { cursor:default; }

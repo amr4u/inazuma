@@ -64,6 +64,9 @@ const rules: [string,RegExp][] = [
 const compact = (s:string) => s.normalize('NFKC').toLowerCase().normalize('NFD').replace(/([a-z])[\u0300-\u036f]+/g,'$1').normalize('NFC').replace(/必須|任意|確認用|[\s\p{P}\p{S}]/gu,'');
 const sensitive = /password|passwd|passcode|passphrase|パスワード|暗証|密碼|密码|card|payment|ccfull|^ccfield|ccnum|持卡|卡號|信用卡|有效期|expiration|expiry|^exp(field)?$|(?:tel|hp|wp)ext$|^alternateemail$|cvc|cvv|ccname|securitycode|クレジット|カード|onetime|otp|認証|驗證碼|验证码|captcha|bankaccount|iban|passport|socialsecurity|^ssn|socialsecuritynumber|taxid|routingnumber|^ext$|^other(?:first|last)name|^emailopt|^verifycode|expedicion|expiracion|^verify(?!email)|verification|securityquestion|secret|token|newsletter|subscribe|optin|marketing|メルマガ|メールマガジン|consent|同意|recipient|giftmessage|giftcard|fax|username|personaldocument|documento|passport|birth|身分證|身份证|securityanswer|^answer$|coupon|promo|search|phone(?:number)?[0-9]*ext|extension|^pin$|^pwd$/;
 
+export function safeProfileField(f:ProfileSchema['fields'][number]):boolean {
+  return f.type!=='secret' && !sensitive.test(compact(f.key)) && !sensitive.test(compact(f.label));
+}
 export function eligible(f:FormField):boolean {
   if (!['text','email','tel','textarea','select','number','url','date'].includes(f.inputType)) return false;
   if (/(?:^|\s)(?:cc-|one-time-code|current-password|new-password|username)/i.test(f.autocomplete)) return false;
@@ -130,7 +133,7 @@ export function role(f:FormField):string|undefined {
 
 export const publicKeys = new Set([...standard.values(),...parts.values(),...rules.map(([key])=>key)]);
 export function localPlan(snapshot:PageSnapshot, schema:ProfileSchema):DecisionPlan {
-  const custom=schema.fields.filter(s=>s.type!=='secret' && !publicKeys.has(s.key) && !sensitive.test(compact(s.key)));
+  const custom=schema.fields.filter(s=>safeProfileField(s) && !publicKeys.has(s.key));
   const roles=snapshot.fields.map(role);
   return {providerId:'local',fields:snapshot.fields.map((f,index)=>{
     let key=roles[index];

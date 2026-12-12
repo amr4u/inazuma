@@ -1,5 +1,6 @@
 import {localPlan,eligible} from '../decision/local';
-import type { Preview, FillReport, PageSnapshot, Profile, RpcRequest, RpcResponse } from '../common/types';
+import { createMappings, fingerprintFields, mappingChoices, recalledKeys } from '../decision/site-mappings';
+import type { MappingEdit, Preview, FillReport, PageSnapshot, Profile, RpcRequest, RpcResponse } from '../common/types';
 import { BrowserProfileRepository } from '../profile/repository';
 import { ProfileVault } from '../profile/vault';
 import { ProfileService } from '../profile/service';
@@ -11,7 +12,14 @@ const vault = new ProfileVault(new BrowserProfileRepository());
 const profiles = new ProfileService(vault);
 
 
-let pending: {tab:number;profileId:string;preview:Preview;expires:number}|undefined;
+interface Scan {
+  tab:number;
+  profileId:string;
+  snapshot:PageSnapshot;
+  hashes:Map<string,string>;
+  overwrite:boolean;
+}
+let pending: (Scan & {preview:Preview;expires:number})|undefined;
 let version=0;
 function invalidate() {pending=undefined; version++;}
 async function activeTab() {
@@ -30,10 +38,24 @@ async function preview(overwrite:boolean,cloud:boolean):Promise<Preview> {
   const url=new URL(snapshot.url);
   if(url.protocol!=='https:' && !['localhost','127.0.0.1','[::1]'].includes(url.hostname))
     throw new Error('僅允許 HTTPS 或本機測試頁面');
+  const hashes=await fingerprintFields(snapshot);
+  return review({tab,profileId:profile.id,snapshot,hashes,overwrite},start,cloud);
+}
+
+async function review(scan:Scan,start:number,cloud:boolean):Promise<Preview> {
+  const {snapshot,hashes,overwrite,profileId}=scan;
+  const profile=profiles.getActiveProfile();
+  if(start!==version || profile.id!==profileId) throw new Error('請重新分析');
+  const origin=new URL(snapshot.url).origin;
+  const rules=(vault.read().siteMappings??[]).filter(m=>m.origin===origin && m.profileId===profileId);
+  const remembered=recalledKeys(snapshot,hashes,rules,profile);
   const schema=profiles.getSchema(profile.id);
   const plan=localPlan(snapshot,schema);
+  for(const d of plan.fields) {
+    if(remembered.has(d.fieldId)) d.profileKey=remembered.get(d.fieldId)??null;
+  }
   // Cloud fallback is opt-in. Never spend quota on fields we can resolve offline.
-  const unknown=snapshot.fields.filter((field,i)=>!plan.fields[i].profileKey && eligible(field) &&
+  const unknown=snapshot.fields.filter((field,i)=>!remembered.has(field.id) && !plan.fields[i].profileKey && eligible(field) &&
     (overwrite || !field.filled));
   if(cloud && unknown.length) {
     const config=profiles.getProvider();
@@ -46,23 +68,56 @@ async function preview(overwrite:boolean,cloud:boolean):Promise<Preview> {
   }
   const {actions}=resolveActions(snapshot,plan,profile,overwrite);
   const assisted=new Set(unknown.map(f=>f.id));
+  const labels=new Map(snapshot.fields.map(f=>[f.id,
+    [f.context,f.label||f.name||f.placeholder||f.inputType].filter(Boolean).join(' · ')]));
   const rows=actions.map(action=>{
     const f=snapshot.fields.find(f=>f.id===action.fieldId)!;
-    return {...action,label:[f.context,f.label||f.name||f.placeholder||f.inputType].filter(Boolean).join(' · '),occupied:f.filled,assisted:assisted.has(f.id)};
+    return {...action,label:labels.get(f.id)!,occupied:f.filled,
+      assisted:assisted.has(f.id),remembered:remembered.has(f.id)};
   });
+  const mappings=snapshot.fields.flatMap((f,i)=>hashes.has(f.id) && (overwrite || !f.filled) ?
+    [{fieldId:f.id,label:labels.get(f.id)!,remembered:remembered.has(f.id),
+      key:plan.fields[i].profileKey,emailOnly:f.inputType==='email'}] : []);
   if(start!==version || !vault.isUnlocked()) throw new Error('已取消，請重新分析');
-  const preview={token:crypto.randomUUID(),origin:url.origin,analyzed:snapshot.fields.length,rows};
-  pending={tab,profileId:profile.id,preview,expires:Date.now()+120000};
+  const preview={token:crypto.randomUUID(),origin,analyzed:snapshot.fields.length,rows,
+    mappings,choices:mappingChoices(profile),siteCount:rules.length};
+  pending={...scan,preview,expires:Date.now()+120000};
   setTimeout(()=>{if(version===start) invalidate();},120000);
   return preview;
 }
 
-async function apply(token:string,ids:string[]):Promise<FillReport> {
-  const tab=await activeTab();
+function checkPreview(token:string,tab:number) {
   const current=pending;
   if(!current || current.preview.token!==token || current.tab!==tab ||
     Date.now()>=current.expires || profiles.getActiveProfile().id!==current.profileId)
     throw new Error('預覽已失效，請重新分析');
+  return current;
+}
+
+async function updateMappings(token:string,edits?:MappingEdit[]):Promise<Preview> {
+  const tab=await activeTab();
+  const current=checkPreview(token,tab);
+  const {snapshot,hashes,overwrite,profileId,preview:{origin}}=current;
+  const changes=edits ? createMappings(snapshot,hashes,profiles.getActiveProfile(),edits,overwrite) : [];
+  const ids=edits ? edits.map(e=>e.fieldId) : [snapshot.fields[0].id];
+  if(await browser.tabs.sendMessage(tab,{type:'checkTargets',ids})!==true)
+    throw new Error('頁面已變更，請重新分析');
+  checkPreview(token,await activeTab());
+  invalidate();
+  const start=version;
+  await vault.update(doc=>{
+    const replaced=new Set(changes.map(m=>m.fingerprint));
+    const keep=(doc.siteMappings??[]).filter(m=>m.profileId!==profileId || m.origin!==origin ||
+      (edits && !replaced.has(m.fingerprint)));
+    doc.siteMappings=keep.concat(changes);
+  });
+  // Reuse capture IDs to keep the user's unchecked rows unchecked. Never call AI on edits.
+  return review({tab,snapshot,hashes,overwrite,profileId},start,false);
+}
+
+async function apply(token:string,ids:string[]):Promise<FillReport> {
+  const tab=await activeTab();
+  const current=checkPreview(token,tab);
   invalidate();
   const actions=current.preview.rows.filter(row=>ids.includes(row.fieldId)).map(({fieldId,value})=>({fieldId,value}));
   return browser.tabs.sendMessage(tab,{type:'apply',actions});
@@ -91,6 +146,8 @@ async function respond(request: RpcRequest): Promise<unknown> {
     case 'getProvider': return profiles.getProviderSummary();
     case 'saveProvider': await profiles.saveProvider(request.accountId, request.token); return null;
     case 'preview': return preview(Boolean(request.overwrite),Boolean(request.cloud));
+    case 'saveMappings': return updateMappings(request.token,request.edits??[]);
+    case 'forgetSite': return updateMappings(request.token);
     case 'apply': return apply(request.token,request.ids);
     case 'undo': {
       const tab=await activeTab();

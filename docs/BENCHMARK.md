@@ -1,6 +1,6 @@
 # 表單回放基準
 
-2026-12-12，Firefox 153.0 與 Chromium 156.0.8078.79 的離線逐頁成績相同。使用 [Chromium 的公開表單與欄位分類](https://github.com/chromium/chromium/tree/d32f60cb277e6d020aa0985699459b1d647478b5/components/test/data/autofill/heuristics)。本輪用同一批表單開發和評估，尚未取得獨立網站驗收成績。
+以下為加入網站配對記憶前的紀錄（6a3c5c4）。2026-12-12，Firefox 153.0 與 Chromium 156.0.8078.79 的離線逐頁成績相同。使用 [Chromium 的公開表單與欄位分類](https://github.com/chromium/chromium/tree/d32f60cb277e6d020aa0985699459b1d647478b5/components/test/data/autofill/heuristics)。本輪用同一批表單開發和評估，尚未取得獨立網站驗收成績。
 
 | 指標 | 成績 |
 |---|---:|

@@ -26,6 +26,18 @@
     <section id="review" hidden>
       <strong id="origin"></strong>
       <div id="rows"></div>
+      <details id="corrections">
+        <summary id="mapping-summary">校正欄位</summary>
+        <p class="small">只對目前網站與 Profile 生效。儲存後會在本機重新配對，請再確認預覽。無法唯一識別的欄位不會列出。</p>
+        <div id="mappings"></div>
+        <button id="save-mappings" type="button" class="primary" disabled>記住配對並更新預覽</button>
+        <button id="forget" type="button" class="danger">清除此網站的配對</button>
+        <div id="forget-prompt" hidden>
+          <p>確定清除目前 Profile 在此網站的所有配對和略過設定？</p>
+          <button id="confirm-forget" type="button" class="danger">確定清除</button>
+          <button id="keep" type="button">保留</button>
+        </div>
+      </details>
       <button id="apply" type="button" class="primary">填入勾選的欄位</button>
       <button id="cancel" type="button">取消</button>
     </section>

@@ -35,12 +35,16 @@ export class ProfileService {
       const index = doc.profiles.findIndex(p => p.id === profile.id);
       if (index >= 0) doc.profiles[index] = profile;
       else doc.profiles.push(profile);
+      const keys = new Set(profile.fields.filter(f => f.type !== 'secret').map(f => f.key));
+      doc.siteMappings = doc.siteMappings?.filter(m =>
+        m.profileId !== profile.id || m.key === null || keys.has(m.key));
       doc.activeProfileId ??= profile.id;
     });
   }
   async remove(id: string): Promise<void> {
     await this.vault.update(doc => {
       doc.profiles = doc.profiles.filter(p => p.id !== id);
+      doc.siteMappings = doc.siteMappings?.filter(m => m.profileId !== id);
       if (doc.activeProfileId === id) doc.activeProfileId = doc.profiles[0]?.id ?? null;
     });
   }

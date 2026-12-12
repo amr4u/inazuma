@@ -43,6 +43,9 @@ let expiry:number|undefined;
 function resetReview(){
   clearTimeout(expiry);
   element('rows').replaceChildren();
+  element('mappings').replaceChildren();
+  element<HTMLDetailsElement>('corrections').open=false;
+  element('forget-prompt').hidden=true;
   element('review').hidden=true;
   token='';
 }
@@ -55,26 +58,94 @@ element('fill').addEventListener('click',async()=>{
     message('正在分析欄位…');
     const result=await rpc<Preview>({type:'preview',overwrite:element<HTMLInputElement>('overwrite').checked,
       cloud:element<HTMLInputElement>('cloud').checked});
-    token=result.token;
-    element('origin').textContent=result.origin;
-    for(const row of result.rows) {
-      const label=document.createElement('label');
-      label.className='inline';
-      const check=document.createElement('input');
-      check.type='checkbox';
-      check.value=row.fieldId;
-      check.checked=!row.occupied && !row.assisted;
-      const text=document.createElement('span');
-      text.textContent=(row.assisted?'AI 建議 · ':'')+(row.occupied?'覆蓋原值 · ':'')+row.label+' → '+row.value;
-      label.append(check,text);
-      element('rows').append(label);
-    }
-    element('review').hidden=!result.rows.length;
-    message('可配對 '+result.rows.length+' / '+result.analyzed+' 欄。請核對網站和內容。');
-    expiry=window.setTimeout(()=>{resetReview();message('預覽已過期，請重新分析');},120000);
+    renderReview(result);
   } catch(e) { message(e instanceof Error ? e.message:'分析失敗',true); }
   finally {busy(false);}
 });
+function mappingEdits(){
+  const selects=element('mappings').querySelectorAll<HTMLSelectElement>('select');
+  return Array.from(selects).filter(node=>node.value).map(node=>({
+    fieldId:node.name,key:node.value==='-'?null:node.value
+  }));
+}
+
+function updateButtons(){
+  const dirty=mappingEdits().length>0;
+  element<HTMLButtonElement>('save-mappings').disabled=!dirty;
+  element<HTMLButtonElement>('apply').disabled=dirty;
+  element<HTMLButtonElement>('forget').disabled=dirty;
+  if(dirty) element('forget-prompt').hidden=true;
+}
+
+function renderReview(result:Preview,unchecked=new Set<string>(),notice=''){
+  resetReview();
+  token=result.token;
+  element('origin').textContent=result.origin;
+  for(const row of result.rows) {
+    const label=document.createElement('label');
+    label.className='inline';
+    const check=document.createElement('input');
+    check.type='checkbox';
+    check.value=row.fieldId;
+    check.checked=!row.occupied && !row.assisted && !unchecked.has(row.fieldId);
+    const text=document.createElement('span');
+    const source=row.remembered?'已記住 · ':row.assisted?'AI 建議 · ':'';
+    text.textContent=source+(row.occupied?'覆蓋原值 · ':'')+row.label+' → '+row.value;
+    label.append(check,text);
+    element('rows').append(label);
+  }
+  const matched=new Set(result.rows.map(row=>row.fieldId));
+  const names=new Map(result.choices.map(c=>[c.key,c.label]));
+  const sorted=result.mappings.slice().sort((a,b)=>Number(matched.has(a.fieldId))-Number(matched.has(b.fieldId)));
+  for(const field of sorted){
+    const label=document.createElement('label');
+    label.textContent=(matched.has(field.fieldId)?'':'未填 · ')+field.label;
+    const select=document.createElement('select');
+    select.name=field.fieldId;
+    const current=field.key ? names.get(field.key)||field.key : field.remembered?'略過':'尚未配對';
+    select.add(new Option((field.remembered?'已記住 · ':'目前 · ')+current,''));
+    select.add(new Option('在此網站略過這一欄','-'));
+    for(const choice of result.choices) {
+      if(!field.emailOnly || choice.key==='email') select.add(new Option(choice.label+' ('+choice.key+')',choice.key));
+    }
+    label.append(select);
+    element('mappings').append(label);
+  }
+  const canEdit=!!(result.mappings.length || result.siteCount);
+  element('corrections').hidden=!canEdit;
+  element('mapping-summary').textContent='校正欄位 · 此網站已記住 '+result.siteCount+' 項';
+  element<HTMLDetailsElement>('corrections').open=!result.rows.length && canEdit;
+  element('forget').hidden=!result.siteCount;
+  element('save-mappings').hidden=!result.mappings.length;
+  element('apply').hidden=!result.rows.length;
+  element('review').hidden=!result.rows.length && !canEdit;
+  updateButtons();
+  message(notice+'可配對 '+result.rows.length+' / '+result.analyzed+' 欄。請核對網站和內容。');
+  expiry=window.setTimeout(()=>{resetReview();message('預覽已過期，請重新分析');},120000);
+}
+
+async function changeMappings(forget:boolean){
+  const current=token;
+  const edits=mappingEdits();
+  const unchecked=new Set(Array.from(element('rows').querySelectorAll<HTMLInputElement>('input:not(:checked)'),node=>node.value));
+  busy(true);
+  element('review').hidden=true;
+  try {
+    const result=await rpc<Preview>(forget?{type:'forgetSite',token:current}:{type:'saveMappings',token:current,edits});
+    if(token!==current) return;
+    const unmatched=edits.filter(e=>e.key && !result.rows.some(row=>row.fieldId===e.fieldId)).length;
+    const notice=forget?'已清除。':'已儲存 '+edits.length+' 項。'+(unmatched?'有 '+unmatched+' 欄無法產生符合格式的值。':'');
+    renderReview(result,unchecked,notice);
+  } catch(e) {
+    if(token===current){ resetReview(); message(e instanceof Error ? e.message:'儲存失敗',true); }
+  } finally {busy(false);}
+}
+element('mappings').addEventListener('change',updateButtons);
+element('save-mappings').addEventListener('click',()=>void changeMappings(false));
+element('forget').addEventListener('click',()=>{element('forget-prompt').hidden=false;});
+element('keep').addEventListener('click',()=>{element('forget-prompt').hidden=true;});
+element('confirm-forget').addEventListener('click',()=>void changeMappings(true));
+
 async function perform(undo:boolean) {
   const ids=Array.from(element('rows').querySelectorAll<HTMLInputElement>('input:checked'),node=>node.value);
   if(!undo && !ids.length) return message('請勾選要填的欄位',true);
