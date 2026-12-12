@@ -1,5 +1,6 @@
 import type { DecisionPlan, FillAction, FormField, PageSnapshot, Profile } from '../common/types';
 import { derivedParts, formatContactValue, formatPhone, joinedName } from './vendor/profile-formats';
+import { segmentValue } from './segments';
 import { eligible } from './local';
 
 function resolveValue(f:FormField,key:string,values:Map<string,string>):string|undefined {
@@ -38,7 +39,10 @@ export function resolveActions(
   for (const decision of plan.fields) {
     const field = fields.get(decision.fieldId);
     if (!field || !decision.profileKey || !eligible(field) || (field.filled && !overwrite)) continue;
-    const value=resolveValue(field,decision.profileKey,values);
+    const key=decision.profileKey;
+    const value=decision.segmentWidths && !values.get(key) ?
+      segmentValue(key,values.get(key.startsWith('phone_')?'phone':'postal_code')??'',decision.segmentWidths) :
+      resolveValue(field,key,values);
     if (!value || (field.maxLength != null && field.maxLength>=0 && value.length>field.maxLength)) continue;
     if (field.inputType==='email' && decision.profileKey!=='email') continue;
     actions.push({ fieldId:field.id, value });

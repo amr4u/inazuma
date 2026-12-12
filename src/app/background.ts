@@ -54,7 +54,10 @@ async function review(scan:Scan,start:number,cloud:boolean):Promise<Preview> {
   const schema=profiles.getSchema(profile.id);
   const plan=localPlan(snapshot,schema);
   for(const d of plan.fields) {
-    if(remembered.has(d.fieldId)) d.profileKey=remembered.get(d.fieldId)??null;
+    if(remembered.has(d.fieldId)){
+      d.profileKey=remembered.get(d.fieldId)??null;
+      delete d.segmentWidths;
+    }
   }
   // Cloud fallback is opt-in. Never spend quota on fields we can resolve offline.
   const unknown=snapshot.fields.filter((field,i)=>!remembered.has(field.id) && !plan.fields[i].profileKey && eligible(field) &&

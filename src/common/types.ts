@@ -15,6 +15,8 @@ export interface FormField {
   placeholder: string;
   elementId?: string;
   group?: number;
+  container?: number;
+  position?: number;
   maxLength?: number;
   pattern?: string;
   autocomplete: string;
@@ -54,6 +56,7 @@ export interface FieldDecision {
   fieldId: string;
   profileKey: string | null;
   score?: number;
+  segmentWidths?: number[];
 }
 export interface DecisionPlan {
   fields: FieldDecision[];

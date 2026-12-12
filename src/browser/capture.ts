@@ -109,8 +109,7 @@ function paymentContext(el:Control):boolean {
 }
 const groups=new WeakMap<Node,number>();
 let nextGroup=0;
-function nodeGroup(el:Control):number {
-  const group=el.form??tree(el);
+function nodeGroup(group:Node):number {
   if(!groups.has(group)) groups.set(group,nextGroup++);
   return groups.get(group)!;
 }
@@ -134,7 +133,7 @@ function describe(el:Control,id:string):FormField {
     id,kind:select?'select':el instanceof HTMLTextAreaElement?'textarea':el.type==='date'?'date':'text',
     inputType:select?'select':el.type,label:rawLabel,name:el.name||el.id,elementId:el.id,
     placeholder:el.getAttribute('placeholder')??'',autocomplete:el.getAttribute('autocomplete')??'',
-    context:privateId||nearCard||protectedHost(el)?'payment':legend,group:nodeGroup(el),filled:!!el.value,required:el.required,options,
+    context:privateId||nearCard||protectedHost(el)?'payment':legend,group:nodeGroup(el.form??tree(el)),filled:!!el.value,required:el.required,options,
     maxLength:select?undefined:el.maxLength,pattern:el.getAttribute('pattern')??''
   };
 }
@@ -146,7 +145,11 @@ export function capturePage(keep?:Set<string>,edited?:WeakSet<EventTarget>,onRoo
   const fields:FormField[]=[];
   const token=crypto.randomUUID();
   const seen=new Map<ParentNode,Map<string,Target>>();
+  const positions=new Map<Node,number>();
   for(const node of controls(document,0,onRoot)) {
+    const container=node.parentNode??tree(node);
+    const position=positions.get(container)??0;
+    positions.set(container,position+1);
     if (fields.length>=180) break;
     if (!visible(node)) continue;
     const id=token+'-'+fields.length;
@@ -154,7 +157,8 @@ export function capturePage(keep?:Set<string>,edited?:WeakSet<EventTarget>,onRoo
     if (!eligible(field)) continue;
     // A user-cleared field must stay empty during a multi-step session.
     if(edited?.has(node)) field.filled=true;
-    fields.push(field);
+    // Count even protected or hidden siblings to avoid inferring across them.
+    fields.push({...field,container:nodeGroup(container),position});
     const waiting=node instanceof HTMLSelectElement && !node.value &&
       !Array.from(node.options).some(o=>o.value && !o.matches(':disabled') && !o.hidden);
     const parent=node.parentNode;

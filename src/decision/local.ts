@@ -1,4 +1,5 @@
 import type {FormField, ProfileSchema, PageSnapshot, DecisionPlan} from '../common/types';
+import {groupedSegments} from './segments';
 import {formatRole} from './vendor/profile-formats';
 
 const standard = new Map(Object.entries({
@@ -135,7 +136,10 @@ export const publicKeys = new Set([...standard.values(),...parts.values(),...rul
 export function localPlan(snapshot:PageSnapshot, schema:ProfileSchema):DecisionPlan {
   const custom=schema.fields.filter(s=>safeProfileField(s) && !publicKeys.has(s.key));
   const roles=snapshot.fields.map(role);
+  const segments=groupedSegments(snapshot.fields,roles);
   return {providerId:'local',fields:snapshot.fields.map((f,index)=>{
+    const segment=segments.get(index);
+    if(segment && eligible(f)) return {fieldId:f.id,profileKey:segment.key,segmentWidths:segment.widths};
     let key=roles[index];
     const previous=snapshot.fields[index-1],next=snapshot.fields[index+1];
     if (key==='full_name' && compact(f.label)==='name' && next && f.group===next.group &&
