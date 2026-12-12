@@ -89,7 +89,7 @@ def validate_context(root, commit, tag):
 def source_files(root, commit):
     # Positive allowlist, read from Git objects rather than either worktree.
     # Never archive credentials, dependencies, untracked or automation files.
-    exact = {"package.json", "package-lock.json", "README.md", "wxt.config.ts",
+    exact = {"public/jev-form-fill-LICENSE.txt", "package.json", "package-lock.json", "README.md", "wxt.config.ts",
              "tsconfig.json", "tsconfig.test.json", "tsconfig.check-ui.json", ".gitignore",
              ".github/AMO_REVIEW.md", ".github/amo-metadata.json",
              ".github/RELEASE_NOTES.md", ".github/workflows/release.yml"}
