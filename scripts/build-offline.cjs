@@ -48,7 +48,7 @@ for(const section of ['popup','options']) {
 }
 const manifest={
   manifest_version:2,
-  name:'Decision Formfill',version:'0.1.0',
+  name:'Decision Formfill',version:'0.2.0',
   description:'Decision-driven form filling with encrypted local profiles.',
   browser_specific_settings:{gecko:{id:'decision-formfill@local.example',strict_min_version:'140.0',
     data_collection_permissions:{required:['websiteContent','browsingActivity','authenticationInfo']}},gecko_android:{strict_min_version:'142.0'}},

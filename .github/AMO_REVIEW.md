@@ -34,7 +34,8 @@ npx --no-install web-ext lint --self-hosted --source-dir dist-firefox-offline --
 ```
 
 The complete unsigned payload is **`dist-firefox-offline/`**, including
-`manifest.json`, `background.js`, `content.js`, popup and options HTML/JS/CSS.
+`manifest.json`, `background.js`, `content.js`, popup and options HTML/JS/CSS,
+and `jev-form-fill-LICENSE.txt`.
 Compare its file names and bytes with the signed XPI, ignoring only Mozilla's
 `META-INF/` signature files. There should be no other differences. The packaging
 helper does not modify the JavaScript. `npm test` additionally typechecks core
@@ -49,8 +50,8 @@ instructions via `version.approval_notes`.
 
 ## Review scope and functionality
 
-This is a technical prototype: Firefox Desktop/Android real-device behavior and
-Cloudflare Clef-omni live API/end-to-end behavior remain unverified. Offline tests
+Desktop testing used a temporary installation and local HTTPS fixtures.
+Android and live Cloudflare end-to-end behavior remain unverified. Offline tests
 use mocked APIs. Signing is not an endorsement or evidence that these features
 work end to end. To inspect without Cloudflare credentials, temporarily load the
 rebuilt manifest in Firefox and use `fixtures/japanese-form.html`; automated tests

@@ -4,7 +4,7 @@ export default defineConfig({
   manifest: {
     name: 'Decision Formfill',
     description: 'Decision-driven form filling with local encrypted profiles.',
-    version: '0.1.0',
+    version: '0.2.0',
     permissions: ['storage', 'tabs', '<all_urls>', 'https://api.cloudflare.com/*'],
     browser_specific_settings: {
       gecko: {

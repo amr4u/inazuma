@@ -1,6 +1,6 @@
 # Decision Formfill — Firefox 專用表單自動填寫 Extension
 
-**開發分支。已發布的 v0.1.0 不含以下改動。請用虛構資料測試。** [查看歷次表單回放成績與限制](docs/BENCHMARK.md)
+**v0.2.0 預發行版。請用虛構資料測試。** [查看歷次表單回放成績與限制](docs/BENCHMARK.md)
 
 預設在本機辨識欄位，從已解鎖的 Profile 建立預覽，經使用者確認才寫入。可選用 Cloudflare 輔助處理尚未配對的欄位。**目標支援 Firefox Desktop 140+ 與 Firefox for Android 142+，不使用瀏覽器內建 Autofill。**
 
@@ -48,7 +48,11 @@
 
 ## 在 Firefox Desktop 試用
 
-先在本機建置套件。開發可使用 WXT；本專案的原型簽署流程刻意沿用已測試的 `npm run build:offline` 打包器，輸出 `dist-firefox-offline/`，兩種建置個別檢查。兩者都需要先安裝 lockfile 中的開發依賴。
+從 [v0.2.0 發行頁](https://github.com/amr4u/inazuma/releases/tag/v0.2.0) 下載 `inazuma-v0.2.0-signed.xpi`。在 Firefox 開啟 `about:addons`，點齒輪選單，選擇「從檔案安裝附加元件」並選取 XPI。若尚未出現此檔案，請等待簽署完成。升級前建議先匯出加密備份。
+
+### 從原始碼暫時載入
+
+開發可使用 WXT；本專案的原型簽署流程刻意沿用已測試的 `npm run build:offline` 打包器，輸出 `dist-firefox-offline/`，兩種建置個別檢查。兩者都需要先安裝 lockfile 中的開發依賴。
 
 **Firefox Desktop**：
 
@@ -58,7 +62,7 @@
 4. 開啟 Extension 的設定頁，建立主密碼；新增 Profile、填入虛構測試資料。Cloudflare Account ID 與 Token 可留空。
 5. 開啟一般網站表單，按 Extension 按鈕 → 解鎖 → 選 Profile →「預覽目前頁面」。核對網站、欄位及值，取消不需要的項目，再按「填入勾選的欄位」。
 
-> 臨時載入只適合開發與測試，重新啟動 Firefox 後可能需要再次載入。正常安裝需要 Mozilla 簽署；只有下方手動簽署工作流程成功產出的 `*-signed.xpi` 才可當作已簽署套件。Android 安裝與實機行為仍待驗證。
+> 臨時載入只適合開發與測試，重新啟動 Firefox 後可能需要再次載入。正常安裝需要 Mozilla 簽署；只有下方簽署工作流程成功產出的 `*-signed.xpi` 才可當作已簽署套件。Android 安裝與實機行為仍待驗證。
 
 本機測試頁面：在專案根目錄執行 `python3 -m http.server 8765`，再開啟 `http://localhost:8765/fixtures/japanese-form.html`。
 
