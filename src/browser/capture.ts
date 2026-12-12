@@ -227,3 +227,17 @@ export function recoverReplacement(id:string,expected=''):Control|undefined {
   t.node=node;
   return node;
 }
+
+// Read-only verification after undo. A parent selection can reset the option
+// list after we restored a dependent select. Never loosen the pre-write check.
+export function restoredTarget(id:string,expected:string):boolean {
+  if(currentTarget(id,expected)) return true;
+  const t=targets.get(id);
+  if(!t || expected!=='' || t.before!=='' || t.url!==location.href) return false;
+  if(!t.node.isConnected) return !!recoverReplacement(id,expected);
+  if(!(t.node instanceof HTMLSelectElement) || t.node.value!=='' || !visible(t.node) ||
+    tree(t.node)!==t.root || t.node.form!==t.form) return false;
+  const now=describe(t.node,id);
+  const original=JSON.parse(t.signature) as FormField;
+  return eligible(now) && JSON.stringify({...now,options:undefined})===JSON.stringify({...original,options:undefined});
+}

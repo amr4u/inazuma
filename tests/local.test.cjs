@@ -71,3 +71,19 @@ test('do not use a primary profile for other people or preferred store selectors
   const plan={fields:fields.map(f=>({fieldId:f.id,profileKey:'family_name'}))};
   assert.deepEqual(resolveActions({fields},plan,profile).actions,[{fieldId:'id6',value:'山田'}]);
 });
+
+test('numbered relative fields cannot receive the active profile, even with explicit decisions',()=>{
+  const fields=['family_tel_1','family[email][2]','family[3].phone','relative-phone','child[1].name',
+    'family_name_1','dependent_address_2','familyKana2_10'].map((name,i)=>({...field('Phone',i),name}));
+  assert.deepEqual(resolveActions({fields},{fields:fields.map(f=>({fieldId:f.id,profileKey:'phone'}))},profile).actions,[]);
+  assert.deepEqual(fill(['Family name']),['山田']);
+});
+
+test('middle initial is a single letter and county selectors require evidence for a US state',()=>{
+  const schema={fields:[{key:'middle_name',value:'Lee',type:'text',label:'Middle name'},
+    {key:'prefecture',value:'Georgia',type:'text',label:'State'}]};
+  const county={...field('County',3),kind:'select',inputType:'select',name:'shippingAddressCounty'};
+  const fields=[field('Middle Initial',1),field('Middle Name',2),county,{...county,id:'id4',
+    options:['California','Texas','New York','Georgia'].map(label=>({label,value:label}))}];
+  assert.deepEqual(resolveActions({fields},localPlan({fields},schema),schema).actions.map(a=>a.value),['L','Lee','Georgia']);
+});

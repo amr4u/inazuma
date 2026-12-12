@@ -1,5 +1,5 @@
 import type { FillAction, FillReport } from '../common/types';
-import {currentTarget,recoverReplacement,refreshOptions,waitingForOptions,type Control} from './capture';
+import {currentTarget,restoredTarget,recoverReplacement,refreshOptions,waitingForOptions,type Control} from './capture';
 
 function normalize(s:string):string {
   return s.normalize('NFKC').toLowerCase().replace(/[\s－-]/g,'');
@@ -80,8 +80,8 @@ export async function applyActions(actions:FillAction[],undo=false,canContinue?:
       } catch {details.push('網頁拒絕輸入');}
     }
     if(changes.length) await new Promise(resolve=>setTimeout(resolve,650));
-    const verified=changes.filter(c=>currentTarget(c.id,c.after) ||
-      (!undo && approved.has(c.id) && recoverReplacement(c.id,c.after)));
+    const verified=changes.filter(c=>undo ? restoredTarget(c.id,c.after) :
+      currentTarget(c.id,c.after) || (approved.has(c.id) && recoverReplacement(c.id,c.after)));
     if(!undo) {
       history=prior.concat(verified);
       window.clearTimeout(expiry);

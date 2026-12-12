@@ -72,7 +72,10 @@ export function eligible(f:FormField):boolean {
   if (!['text','email','tel','textarea','select','number','url','date'].includes(f.inputType)) return false;
   if (/(?:^|\s)(?:cc-|one-time-code|current-password|new-password|username)/i.test(f.autocomplete)) return false;
   // A family name on the primary profile is distinct from a repeated relative's details.
-  if([f.name,f.elementId??''].some(s=>/family(?:name|kana|sex|birth|tel|email)\d?[_\[\].-]+\d+/i.test(s))) return false;
+  if([f.name,f.elementId??'',f.context,f.label].some(s=>{
+    const id=compact(s);
+    return /family(?:name|kana|sex|birth)\d+|family(?:tel|phone|mobile|email|address)|family\d+(?:name|kana|tel|phone|email|address)|(?:dependent|relative|child)(?:\d+)?(?:name|kana|tel|phone|email|address)/.test(id);
+  })) return false;
   if([f.label,f.context,f.name,f.elementId??''].some(s=>
     /家族情報|ご家族|家屬|扶養家族|お子様|familymember|dependent(?:name|first|last)|マイ店舗|希望店舗|店舗検索|(?:store|shop|branch)(?:pref|region|state|city|location|address|zip|postal)/.test(compact(s)))) return false;
   const emailHint=/e-?mail/i.test(f.label) || f.inputType==='email';
@@ -94,6 +97,12 @@ export function role(f:FormField):string|undefined {
   if (f.kind==='select' && /state|prefecture|province/i.test(f.name)) return 'prefecture';
   if (f.kind==='select' && /countr(?:y|ies)/i.test(f.name)) return 'country';
   const caption=compact(f.label);
+  if(caption==='middleinitial') return 'middle_name';
+  if(f.kind==='select' && /^(?:county|countyname)$/.test(caption)){
+    // A county selector may actually contain a list of states. Require evidence from the options.
+    const labels=new Set(f.options?.flatMap(o=>[compact(o.label),compact(o.value)]));
+    return ['california','texas','newyork'].every(k=>labels.has(k)) ? 'prefecture' : undefined;
+  }
   if(/^(?:セイ|せい)$/.test(caption)) return 'family_name_kana';
   if(/^(?:メイ|めい)$/.test(caption)) return 'given_name_kana';
   // A numbered Japanese address can start with a municipality and reserve line 3 for the building.

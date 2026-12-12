@@ -17,6 +17,9 @@ function resolveValue(f:FormField,key:string,values:Map<string,string>):string|u
     const digits=get(key).normalize('NFKC').replace(/[\s‐‑−-]/g,'');
     return /^\d+$/.test(digits) ? digits : undefined;
   }
+  if (key==='middle_name' && /^\s*[*]?\s*middle\s+initial\s*[:*]?\s*$/i.test(f.label)) {
+    return get(key).trim().normalize('NFC').match(/^\p{L}\p{M}*/u)?.[0];
+  }
   if (key==='phone') return formatPhone(get(key),target);
   if (key==='prefecture' && f.maxLength===2 && get('country').match(/^(?:US|USA|United States)$/i))
     return get('state_code') || get(key);
