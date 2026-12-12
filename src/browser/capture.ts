@@ -6,7 +6,9 @@ interface Target {
   node:Control;
   form:HTMLFormElement|null;
   url:string;
+  root:Node;
   signature:string;
+  emptySelect?:string;
   before:string;
 }
 const targets=new Map<string,Target>();
@@ -15,9 +17,31 @@ function clean(text?:string|null):string {
   return (text??'').replace(/\s+/g,' ').trim().slice(0,180);
 }
 
+function tree(el:Element):Document|ShadowRoot {
+  return el.getRootNode() as Document|ShadowRoot;
+}
+
+function parentAcrossRoots(el:Element):Element|null {
+  if(el.assignedSlot) return el.assignedSlot;
+  if(el.parentElement) return el.parentElement;
+  const root=tree(el);
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
+// Visit light DOM once, including slotted controls, and descend into open component trees.
+function* controls(root:Document|ShadowRoot,depth=0):Generator<Control> {
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
+  for(let next=walker.nextNode();next;next=walker.nextNode()){
+    const node=next as Element;
+    if(node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement)
+      yield node;
+    if(node.shadowRoot && depth<16) yield* controls(node.shadowRoot,depth+1);
+  }
+}
+
 function label(el:Control):string {
   const aria=el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')?.split(/\s+/)
-    .map(id=>document.getElementById(id)?.textContent).join(' ');
+    .map(id=>tree(el).getElementById(id)?.textContent).join(' ');
   if (aria) return clean(aria);
   const labels=Array.from(el.labels??[]).map(l=>{
     // Avoid collecting text from options and neighbouring controls.
@@ -58,7 +82,9 @@ function visible(el:Control):boolean {
   if (el instanceof HTMLSelectElement && el.multiple) return false;
   const rect=el.getBoundingClientRect();
   if(rect.width<=1 || rect.height<=1 || rect.right+scrollX<=0 || rect.bottom+scrollY<=0) return false;
-  for(let n:Element|null=el;n;n=n.parentElement) {
+  for(let n:Element|null=el;n;n=parentAcrossRoots(n)) {
+    if(n.matches('[inert],[hidden],[aria-hidden="true"]')) return false;
+
     const style=getComputedStyle(n);
     if (style.visibility!=='visible'||style.display==='none'||style.opacity==='0'||style.contentVisibility==='hidden') return false;
   }
@@ -67,7 +93,7 @@ function visible(el:Control):boolean {
 
 // A generic name beside card fields often refers to the cardholder.
 function paymentContext(el:Control):boolean {
-  const group=el.form ?? document;
+  const group=el.form ?? tree(el);
   const nodes=Array.from(group.querySelectorAll<Control>('input,textarea,select'));
   const i=nodes.indexOf(el);
   if(el.id && nodes.some(n=>n!==el && n.id===el.id)) return true;
@@ -75,8 +101,21 @@ function paymentContext(el:Control):boolean {
     /cc-|ccnum|ccfield|cvv|credit.?card|card.?number|カード番号|卡號|卡号/i.test(
       [n.autocomplete,n.name,n.id,n.getAttribute('placeholder'),label(n)].join(' ')));
 }
+const groups=new WeakMap<Node,number>();
+let nextGroup=0;
 function nodeGroup(el:Control):number {
-  return el.form?Array.from(document.forms).indexOf(el.form):-1;
+  const group=el.form??tree(el);
+  if(!groups.has(group)) groups.set(group,nextGroup++);
+  return groups.get(group)!;
+}
+
+function protectedHost(el:Control):boolean {
+  for(let root=tree(el);root instanceof ShadowRoot;root=tree(root.host)){
+    const host=root.host;
+    if(/password|passcode|payment|card[-_]?number|credit[-_]?card|one[-_]?time|captcha|cvv|otp|stripe|cc[-_]?num/i
+      .test([host.localName,host.id,host.getAttribute('name'),host.getAttribute('aria-label')].join(' '))) return true;
+  }
+  return false;
 }
 function describe(el:Control,id:string):FormField {
   const select=el instanceof HTMLSelectElement;
@@ -89,7 +128,7 @@ function describe(el:Control,id:string):FormField {
     id,kind:select?'select':el instanceof HTMLTextAreaElement?'textarea':el.type==='date'?'date':'text',
     inputType:select?'select':el.type,label:rawLabel,name:el.name||el.id,elementId:el.id,
     placeholder:el.getAttribute('placeholder')??'',autocomplete:el.getAttribute('autocomplete')??'',
-    context:privateId||nearCard?'payment':legend,group:nodeGroup(el),filled:!!el.value,required:el.required,options,
+    context:privateId||nearCard||protectedHost(el)?'payment':legend,group:nodeGroup(el),filled:!!el.value,required:el.required,options,
     maxLength:select?undefined:el.maxLength,pattern:el.getAttribute('pattern')??''
   };
 }
@@ -100,14 +139,17 @@ export function capturePage():PageSnapshot {
   expiry=window.setTimeout(()=>targets.clear(),300000);
   const fields:FormField[]=[];
   const token=crypto.randomUUID();
-  for(const node of Array.from(document.querySelectorAll<Control>('input,select,textarea'))) {
+  for(const node of controls(document)) {
     if (fields.length>=180) break;
     if (!visible(node)) continue;
     const id=token+'-'+fields.length;
     const field=describe(node,id);
     if (!eligible(field)) continue;
     fields.push(field);
-    targets.set(id,{node,form:node.form,url:location.href,signature:JSON.stringify(field),before:node.value});
+    const waiting=node instanceof HTMLSelectElement && !node.value &&
+      !Array.from(node.options).some(o=>o.value && !o.matches(':disabled') && !o.hidden);
+    targets.set(id,{node,form:node.form,root:tree(node),url:location.href,signature:JSON.stringify(field),
+      emptySelect:waiting?JSON.stringify({...field,options:undefined}):undefined,before:node.value});
   }
   return {url:location.href,title:document.title.slice(0,120),fields};
 }
@@ -115,9 +157,27 @@ export function capturePage():PageSnapshot {
 // A fresh scan invalidates all previous IDs, even if the new page has the same controls.
 export function currentTarget(id:string, expected?:string):Control|undefined {
   const t=targets.get(id);
-  if (!t || location.href!==t.url || t.node.form!==t.form || !visible(t.node) ||
+  if (!t || location.href!==t.url || tree(t.node)!==t.root || t.node.form!==t.form || !visible(t.node) ||
       t.node.value!==(expected??t.before)) return;
   const descriptor=describe(t.node,id);
   descriptor.filled=!!t.before;
   if (JSON.stringify(descriptor)===t.signature) return t.node;
+}
+
+// A dependent list may load after a previous selection. Only refresh its options,
+// pinning the same initially empty node, URL, form, field metadata and empty value.
+export function waitingForOptions(id:string):boolean {
+  return !!targets.get(id)?.emptySelect;
+}
+
+export function refreshOptions(id:string):boolean {
+  const t=targets.get(id);
+  if(!t?.emptySelect || !(t.node instanceof HTMLSelectElement) || t.node.value ||
+    location.href!==t.url || tree(t.node)!==t.root || t.node.form!==t.form || !visible(t.node)) return false;
+  const field=describe(t.node,id);
+  if(JSON.stringify({...field,options:undefined})!==t.emptySelect ||
+     !Array.from(t.node.options).some(o=>o.value && !o.matches(':disabled') && !o.hidden)) return false;
+  t.signature=JSON.stringify(field);
+  t.emptySelect=undefined;
+  return true;
 }

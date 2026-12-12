@@ -1,5 +1,5 @@
 import type { FillAction, FillReport } from '../common/types';
-import {currentTarget,type Control} from './capture';
+import {currentTarget,refreshOptions,waitingForOptions,type Control} from './capture';
 
 function normalize(s:string):string {
   return s.normalize('NFKC').toLowerCase().replace(/[\s－-]/g,'');
@@ -31,7 +31,7 @@ function setValue(el:Control,value:string):void {
   const proto=el instanceof HTMLSelectElement ? HTMLSelectElement.prototype :
     el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);
-  for(const type of ['input','change']) el.dispatchEvent(new Event(type,{bubbles:true}));
+  for(const type of ['input','change']) el.dispatchEvent(new Event(type,{bubbles:true,composed:type==='input'}));
 }
 
 interface Change {id:string;before:string;after:string}
@@ -45,7 +45,15 @@ export async function applyActions(actions:FillAction[],undo=false):Promise<Fill
     const changes:Change[]=[],details:string[]=[];
     const attempts=undo ? history.slice().reverse() : actions.map(a=>({id:a.fieldId,before:'',after:a.value}));
     history=[];
+    // Share one time budget across all dependent selects on this page.
+    let optionsBudget=1800;
     for(const item of attempts) {
+      if(!undo && waitingForOptions(item.id)) {
+        const start=performance.now();
+        while(!refreshOptions(item.id) && performance.now()-start<optionsBudget)
+          await new Promise(resolve=>setTimeout(resolve,60));
+        optionsBudget=Math.max(0,optionsBudget-(performance.now()-start));
+      }
       const el=currentTarget(item.id,undo?item.after:undefined);
       if (!el) {details.push('欄位已變更');continue;}
       const before=el.value;
