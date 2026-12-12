@@ -128,13 +128,16 @@ function describe(el:Control,id:string):FormField {
   const privateId=/password|passcode|cc[-_]?num|one[-_]?time|credit[-_]?card|card[-_]?number|cvv|captcha|otp/i.test(el.id);
   const nearCard=/name|名前|姓名|氏名|フルネーム/i.test([el.name,el.id,el.getAttribute('placeholder'),rawLabel].join(' ')) && paymentContext(el);
   const legend=clean(el.closest('fieldset')?.querySelector('legend')?.textContent);
+  // Retain the format constraint only. Titles can contain personal examples.
+  const cue=[rawLabel,el.title,el.getAttribute('placeholder')].join(' ').normalize('NFKC');
+  const digitsOnly=/ハイフン\s*(?:\(\s*[-‐−]\s*\))?\s*(?:は|を)?\s*(?:なし|無し|不要|入れず)|数字のみ|digits only|no hyphens/i.test(cue);
   const options=select?Array.from(el.options).slice(0,300).map(o=>({label:clean(o.textContent),value:o.value})):undefined;
   return {
     id,kind:select?'select':el instanceof HTMLTextAreaElement?'textarea':el.type==='date'?'date':'text',
     inputType:select?'select':el.type,label:rawLabel,name:el.name||el.id,elementId:el.id,
     placeholder:el.getAttribute('placeholder')??'',autocomplete:el.getAttribute('autocomplete')??'',
     context:privateId||nearCard||protectedHost(el)?'payment':legend,group:nodeGroup(el.form??tree(el)),filled:!!el.value,required:el.required,options,
-    maxLength:select?undefined:el.maxLength,pattern:el.getAttribute('pattern')??''
+    digitsOnly,maxLength:select?undefined:el.maxLength,pattern:el.getAttribute('pattern')??''
   };
 }
 

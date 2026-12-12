@@ -46,3 +46,28 @@ test('bundled Firefox license matches the reviewed copy',()=>{
   assert.deepEqual(fs.readFileSync('dist-firefox-offline/jev-form-fill-LICENSE.txt'),
     fs.readFileSync('public/jev-form-fill-LICENSE.txt'));
 });
+
+test('explicit kana, address and digit-only hints take priority over generic field names',()=>{
+  const fields=[
+    {...field('セイ',1),name:'kana'}, {...field('メイ',2),name:'kana2'},
+    {...field('電話番号',3),digitsOnly:true}, {...field('郵便番号',4),digitsOnly:true},
+    {...field('住所(市区町村郡)',5),name:'addr'}, {...field('住所2(それ以降)',6),name:'addr2'},
+    {...field('住所3(マンション名等)',7),name:'addr3'},
+  ];
+  const user={fields:[...profile.fields.filter(f=>f.key!=='address'),
+    {key:'city',label:'city',type:'text',value:'試験市'},{key:'address',label:'address',type:'text',value:'架空町1-2-3'},{key:'building',label:'building',type:'text',value:'架空館501'}]};
+  const plan=localPlan({fields},user);
+  assert.deepEqual(resolveActions({fields},plan,user).actions.map(a=>a.value),
+    ['ヤマダ','ハナコ','0312345678','1500002','試験市','架空町1-2-3','架空館501']);
+});
+
+test('do not use a primary profile for other people or preferred store selectors',()=>{
+  const fields=[
+    {...field('姓',1),name:'familyname_1'}, {...field('名',2),name:'familyname2_10'},
+    {...field('セイ',3),name:'familykana_3'}, {...field('名',4),context:'ご家族情報'},
+    {...field('都道府県',5),name:'mystorepref',kind:'select',inputType:'select'},
+    {...field('姓',6),name:'family_name',autocomplete:'family-name'}
+  ];
+  const plan={fields:fields.map(f=>({fieldId:f.id,profileKey:'family_name'}))};
+  assert.deepEqual(resolveActions({fields},plan,profile).actions,[{fieldId:'id6',value:'山田'}]);
+});

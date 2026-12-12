@@ -13,6 +13,10 @@ function resolveValue(f:FormField,key:string,values:Map<string,string>):string|u
     const full=family && given ? joinedName(family,given,target,get(key)) : get(key);
     return formatContactValue(full,role,target);
   }
+  if (f.digitsOnly && (key==='phone' || key==='postal_code')) {
+    const digits=get(key).normalize('NFKC').replace(/[\s‐‑−-]/g,'');
+    return /^\d+$/.test(digits) ? digits : undefined;
+  }
   if (key==='phone') return formatPhone(get(key),target);
   if (key==='prefecture' && f.maxLength===2 && get('country').match(/^(?:US|USA|United States)$/i))
     return get('state_code') || get(key);

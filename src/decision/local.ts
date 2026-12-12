@@ -71,6 +71,10 @@ export function safeProfileField(f:ProfileSchema['fields'][number]):boolean {
 export function eligible(f:FormField):boolean {
   if (!['text','email','tel','textarea','select','number','url','date'].includes(f.inputType)) return false;
   if (/(?:^|\s)(?:cc-|one-time-code|current-password|new-password|username)/i.test(f.autocomplete)) return false;
+  // A family name on the primary profile is distinct from a repeated relative's details.
+  if([f.name,f.elementId??''].some(s=>/family(?:name|kana|sex|birth|tel|email)\d?[_\[\].-]+\d+/i.test(s))) return false;
+  if([f.label,f.context,f.name,f.elementId??''].some(s=>
+    /家族情報|ご家族|家屬|扶養家族|お子様|familymember|dependent(?:name|first|last)|マイ店舗|希望店舗|店舗検索|(?:store|shop|branch)(?:pref|region|state|city|location|address|zip|postal)/.test(compact(s)))) return false;
   const emailHint=/e-?mail/i.test(f.label) || f.inputType==='email';
   // Billing contact and shipping address inputs may share a payment wrapper.
   // Keep direct card/credential signals blocked on the target itself.
@@ -89,6 +93,11 @@ export function role(f:FormField):string|undefined {
   const ac=f.autocomplete.toLowerCase().split(/\s+/).map(x=>standard.get(x)).find(Boolean);
   if (f.kind==='select' && /state|prefecture|province/i.test(f.name)) return 'prefecture';
   if (f.kind==='select' && /countr(?:y|ies)/i.test(f.name)) return 'country';
+  const caption=compact(f.label);
+  if(/^(?:セイ|せい)$/.test(caption)) return 'family_name_kana';
+  if(/^(?:メイ|めい)$/.test(caption)) return 'given_name_kana';
+  // A numbered Japanese address can start with a municipality and reserve line 3 for the building.
+  if(/^住所[12]?(?:それ以降|町名番地|町名以降|丁目番地)/.test(caption)) return 'address';
   const candidates=[f.label,f.name,f.placeholder];
   const id=compact(f.name);
   if (/(?:^|[.$_])name$/i.test(f.name) && /first.*last|last.*first/.test(compact(f.label))) return 'full_name';

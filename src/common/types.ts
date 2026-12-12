@@ -19,6 +19,7 @@ export interface FormField {
   position?: number;
   maxLength?: number;
   pattern?: string;
+  digitsOnly?: boolean;
   autocomplete: string;
   context: string;
   filled: boolean;
