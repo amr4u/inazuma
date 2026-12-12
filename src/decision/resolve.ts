@@ -1,19 +1,48 @@
 import type { DecisionPlan, FillAction, FormField, PageSnapshot, Profile } from '../common/types';
+import { derivedParts, formatContactValue, formatPhone, joinedName } from './vendor/profile-formats';
+import { eligible } from './local';
 
-/** Resolves local values only after the decision API has returned keys. */
+function resolveValue(f:FormField,key:string,values:Map<string,string>):string|undefined {
+  const get=(k:string)=>values.get(k) || '';
+  const role=key.replaceAll('_','-');
+  const target={...f,hint:f.context};
+  if (key==='full_name' || key==='name_kana') {
+    const suffix=key==='name_kana'?'_kana':'';
+    const family=get('family_name'+suffix),given=get('given_name'+suffix);
+    const full=family && given ? joinedName(family,given,target,get(key)) : get(key);
+    return formatContactValue(full,role,target);
+  }
+  if (key==='phone') return formatPhone(get(key),target);
+  if (key==='prefecture' && f.maxLength===2 && get('country').match(/^(?:US|USA|United States)$/i))
+    return get('state_code') || get(key);
+  if (key==='postal_code') return formatContactValue(get(key),'postal-code',target);
+  if (get(key)) return formatContactValue(get(key),role,target);
+  const part = new Map(Object.entries({
+    postal_prefix:'postal-prefix',postal_suffix:'postal-suffix',
+    phone_area:'tel-area-code', phone_prefix:'tel-local-prefix',phone_suffix:'tel-local-suffix'
+  })).get(key);
+  if (part) {
+    const postal=key.startsWith('postal');
+    return derivedParts({role:postal?'postal-code':'tel',value:get(postal?'postal_code':'phone')})?.[part];
+  }
+  if (role.includes('parcel') || role.endsWith('chome'))
+    return derivedParts({role:'street-address',value:get('address')})?.[role];
+}
+
 export function resolveActions(
   snapshot: PageSnapshot, plan: DecisionPlan, profile: Profile, overwrite = false,
 ): { actions: FillAction[]; skipped: number } {
-  const fields = new Map<string, FormField>(snapshot.fields.map(f => [f.id, f]));
-  const values = new Map(profile.fields.map(f => [f.key, f.value]));
+  const fields = new Map(snapshot.fields.map(f => [f.id, f]));
+  const values = new Map(profile.fields.filter(f=>f.type!=='secret').map(f => [f.key, f.value]));
   const actions: FillAction[] = [];
-  let skipped = 0;
   for (const decision of plan.fields) {
     const field = fields.get(decision.fieldId);
-    const value = decision.profileKey ? values.get(decision.profileKey) : undefined;
-    if (!field || value === undefined || value === '' || (field.filled && !overwrite)) { skipped++; continue; }
-    // Selection happens in the DOM executor, which has the real select/radio options.
-    actions.push({ fieldId: field.id, value });
+    if (!field || !decision.profileKey || !eligible(field) || (field.filled && !overwrite)) continue;
+    const value=resolveValue(field,decision.profileKey,values);
+    if (!value || (field.maxLength != null && field.maxLength>=0 && value.length>field.maxLength)) continue;
+    if (field.inputType==='email' && decision.profileKey!=='email') continue;
+    actions.push({ fieldId:field.id, value });
+    fields.delete(field.id);
   }
-  return { actions, skipped };
+  return { actions, skipped:snapshot.fields.length-actions.length };
 }

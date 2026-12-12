@@ -58,5 +58,6 @@ const manifest={
   browser_action:{default_title:'Decision Formfill',default_popup:'popup/index.html'},
   options_ui:{page:'options/index.html',open_in_tab:true},
 };
+write('jev-form-fill-LICENSE.txt',fs.readFileSync(path.join(root,'public/jev-form-fill-LICENSE.txt')));
 write('manifest.json',JSON.stringify(manifest,null,2));
 console.log(`Built Firefox extension at ${target}`);

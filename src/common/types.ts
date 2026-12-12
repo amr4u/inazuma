@@ -13,6 +13,10 @@ export interface FormField {
   label: string;
   name: string;
   placeholder: string;
+  elementId?: string;
+  group?: number;
+  maxLength?: number;
+  pattern?: string;
   autocomplete: string;
   context: string;
   filled: boolean;
@@ -95,6 +99,15 @@ export type RpcRequest =
   | { type: 'selectProfile'; id: string }
   | { type: 'getProvider' }
   | { type: 'saveProvider'; accountId: string; token?: string }
-  | { type: 'fill'; overwrite?: boolean };
+  | { type: 'preview'; overwrite?: boolean; cloud?:boolean }
+  | { type: 'apply'; token:string; ids:string[] }
+  | { type: 'undo' };
+
+export interface Preview {
+  token:string;
+  origin:string;
+  analyzed:number;
+  rows:Array<{fieldId:string;label:string;value:string;occupied:boolean;assisted:boolean}>;
+}
 
 export type RpcResponse<T = unknown> = { ok: true; data: T } | { ok: false; error: string };

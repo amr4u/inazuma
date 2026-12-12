@@ -1,13 +1,13 @@
 # Decision Formfill — Firefox 專用表單自動填寫 Extension
 
-**狀態：v0.1.0 技術原型。已通過離線自動化測試；尚未完成 Firefox 真機與 Cloudflare API 實測。**
+**開發分支。已發布的 v0.1.0 不含以下改動。請用虛構資料測試。[查看表單回放成績與限制](docs/BENCHMARK.md)**
 
-使用 Cloudflare Clef-omni Decision API 分析頁面 DOM 的欄位語意，從使用者加密的多份 Profile 取得資料，一鍵填寫網頁表單。**目標支援 Firefox Desktop 140+ 與 Firefox for Android 142+，不使用瀏覽器內建 Autofill。**
+預設在本機辨識欄位，從已解鎖的 Profile 建立預覽，經使用者確認才寫入。可選用 Cloudflare 輔助處理尚未配對的欄位。**目標支援 Firefox Desktop 140+ 與 Firefox for Android 142+，不使用瀏覽器內建 Autofill。**
 
 ## 設計要求
 
 - **純 Extension**：沒有後端、Native Messaging、原生輔助程式，也不依賴其他瀏覽器。
-- **Decision-driven**：AI 從 DOM 語意理解階段參與，而不只是根據欄位 `name` 分類。
+- **欄位決策**：本機以 autocomplete、標籤、欄位名稱及相鄰欄位進行配對。只有明確勾選才啟用外部模型。
 - **多 Provider**：`DecisionProvider` 可替換，第一版實作 `CloudflareClefOmniProvider`。
 - **多 Profile**：Profile 含自訂欄位；每份 Profile 可切換。
 - **加密**：主密碼 PBKDF2-SHA-256 產生 KEK，包裝隨機 DEK，AES-256-GCM 加密 Profile、Cloudflare API Token 及設定；僅儲存密文。
@@ -16,15 +16,15 @@
 
 ## 在 Firefox Desktop 試用
 
-先在本機建置套件。開發可使用 WXT；本專案的原型簽署流程刻意沿用已測試的 `npm run build:offline` 打包器，輸出 `dist-firefox-offline/`，不代表 WXT 建置已經驗證。兩者都需要先安裝 lockfile 中的開發依賴。
+先在本機建置套件。開發可使用 WXT；本專案的原型簽署流程刻意沿用已測試的 `npm run build:offline` 打包器，輸出 `dist-firefox-offline/`，兩種建置個別檢查。兩者都需要先安裝 lockfile 中的開發依賴。
 
 **Firefox Desktop**：
 
 1. 執行 `npm ci --ignore-scripts && npm run build:offline`（簽署流程的同一個建置），或使用 WXT `npm run build`；找到輸出目錄中的 `manifest.json`。
 2. 前往 `about:debugging#/runtime/this-firefox`。
 3. 按「Load Temporary Add-on」，選擇建置輸出的 `manifest.json`。
-4. 開啟 Extension 的設定頁，建立主密碼；新增 Profile、填入個人資料及 Cloudflare Account ID／API Token。
-5. 開啟一般網站表單，按 Extension 按鈕 → 解鎖 → 選 Profile →「智慧填寫目前頁面」。
+4. 開啟 Extension 的設定頁，建立主密碼；新增 Profile、填入虛構測試資料。Cloudflare Account ID 與 Token 可留空。
+5. 開啟一般網站表單，按 Extension 按鈕 → 解鎖 → 選 Profile →「預覽目前頁面」。核對網站、欄位及值，取消不需要的項目，再按「填入勾選的欄位」。
 
 > 臨時載入只適合開發與測試，重新啟動 Firefox 後可能需要再次載入。正常安裝需要 Mozilla 簽署；只有下方手動簽署工作流程成功產出的 `*-signed.xpi` 才可當作已簽署套件。Android 安裝與實機行為仍待驗證。
 
@@ -42,7 +42,7 @@ npm run build              # WXT Firefox MV2 正式建置
 npm run build:offline      # 無 npm 網路時，用 TypeScript 打包到 dist-firefox-offline/
 ```
 
-`build:offline` 是僅供本專案使用的簡易備援建置器，不是通用 bundler。原型 release 會執行 `npm test` 及固定版本 `web-ext@10.5.0` 的 `lint --self-hosted --warnings-as-errors`。**WXT 正式建置、Firefox 真機及 Cloudflare API 的端到端行為仍未驗證**。
+`build:offline` 是僅供本專案使用的簡易備援建置器，不是通用 bundler。原型 release 會執行 `npm test` 及固定版本 `web-ext@10.5.0` 的 `lint --self-hosted --warnings-as-errors`。**Firefox 安裝後端到端操作及 Cloudflare 真實 API 仍待驗證**。
 
 ## Mozilla unlisted 簽署與 GitHub 原型 release
 
@@ -93,17 +93,24 @@ fixtures/           本機日文表單測試頁
 
 參考 [架構設計](docs/ARCHITECTURE.md)、[模組契約與後續開發分工](docs/MODULES.md)、[架構決策紀錄](docs/DECISIONS.md)。
 
-## Cloudflare API
+## 本機填寫的邊界
+
+- 僅在 HTTPS 或本機測試頁運作。支援一般文字、電話、Email、數字、日期及單選下拉欄位。日文電話分欄建議以 `03-1234-5678` 這類明確分組的格式儲存。姓名讀音須自行提供。
+- 跳過密碼、secret、勾選框、單選鈕、辨識為付款或驗證用途的欄位。既有值與 AI 建議需逐欄勾選。網站可能在送出前就讀到資料，因此需要先核對來源及用途。
+- 預覽有效兩分鐘。重新分析會清除上次復原紀錄。寫入後約 650 毫秒回讀一次，頁面後續變更仍需自行核對。兩分鐘內可復原最近一批成功寫入且未更動的欄位。頁面參照及比對用初值保留在內容腳本記憶體最多五分鐘。
+- 日文格式函式改編自 [Jev Form Fill](https://github.com/takasek/jev-form-fill/blob/a9cd91323fd8ff225ca40301542550807e493dd8/profile-formats.js)，Copyright (c) 2026 takasek。[MIT 授權原文](public/jev-form-fill-LICENSE.txt) 隨兩種建置及原始碼審查包提供。
+
+## Cloudflare API（選用）
 
 使用者自備 Cloudflare Account ID 與 Workers AI API Token（BYOK）。
 
 - Endpoint: `POST https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/@cf/cloudflare/clef-omni`
 - 模型欄位：`model: "clef-omni"`
 - 格式：`state` 搭配 `questions`，每次最多 64 題。
-- 第一版每個 DOM 欄位提出一個 `choice` 決策，候選答案為 Profile key／`skip`。
-- 表單語意描述與 Profile key 送往 Decision API；**Profile 真實值不在決策請求主體內**；但網頁欄位的文字、標籤和網址路徑會傳送到 Cloudflare。
+- 每個未配對且允許填寫的欄位提出一個 `choice` 決策，候選答案為 Profile key／`skip`。
+- 請求只帶固定詞彙的提示、標準欄位鍵和結構資訊，不包含 Profile 值、自訂說明、原始標籤、網址或選項文字。這仍可能透露表單用途及有哪些標準資料類別。每批 15 秒逾時，遇限流不自動重試。
 - 加密的 API Token 由背景程序在解鎖狀態下讀取，作為 Authorization Bearer 使用。Firefox 權限宣告涵蓋傳送的網站內容、瀏覽資訊和 API 認證資訊（`websiteContent`、`browsingActivity`、`authenticationInfo`）。
-- 下拉選單與 radio 先採用本機值／選項文字比對，尚無第二階段 AI 選項判斷。
+- 下拉選單在本機比對，無唯一適用選項即跳過。
 
 官方參考：
 - https://developers.cloudflare.com/workers-ai/models/clef-omni/

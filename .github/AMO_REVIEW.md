@@ -2,8 +2,8 @@
 
 This source archive corresponds to the Decision Formfill version in its
 `package.json` and the matching release tag, ID `decision-formfill@local.example`. It contains TypeScript and the small custom
-CommonJS bundler in `scripts/build-offline.cjs`. The code is not obfuscated and no
-third-party runtime JavaScript is bundled. This signing pipeline intentionally
+CommonJS bundler in `scripts/build-offline.cjs`. The TS formatters adapted from takasek/jev-form-fill (a9cd913) ship with
+public/jev-form-fill-LICENSE.txt. This signing pipeline intentionally
 uses the existing offline packager, **not WXT**; WXT remains a development option.
 
 ## Environment and exact tool versions
@@ -57,9 +57,10 @@ rebuilt manifest in Firefox and use `fixtures/japanese-form.html`; automated tes
 exercise the provider path with a mock.
 
 The extension never submits forms automatically. It stores profiles and the
-user-supplied Cloudflare token encrypted locally. When filling, page labels,
-field descriptions and URL paths are sent to Cloudflare; actual profile values
-are resolved locally rather than included in the decision request body. Review
+user-supplied Cloudflare token encrypted locally. Matching runs locally by default. Optional Cloudflare assistance sends
+fixed hints and standard field categories for unresolved fields. Profile values,
+raw labels, option text and page URLs remain local until a user authorizes
+writing selected values to the destination website. Review
 `README.md` for permission disclosures, limitations and setup instructions.
 
 Official references:

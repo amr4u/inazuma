@@ -18,8 +18,8 @@
     ProfileService.getSchema(activeProfile)
          │                          │
          ▼                          ▼
-    DecisionEngine ──→ DecisionProvider Adapter ──→ Cloudflare API
-         │                              （只傳欄位語意與 Profile key）
+    localPlan ──→ 未配對且已授權 → DecisionEngine → Cloudflare
+         │                              （固定分類詞與標準鍵）
          ▼
     DecisionPlan → validate → Action Resolver ← ProfileService.get(activeProfile)
          │                                          │
@@ -28,12 +28,12 @@
     Action Executor                                 │
          │                                encrypted storage.local
          ▼
-    DOM fill report
+    Preview → Confirm → Apply → Readback → Optional undo
 ```
 
 - Capture 負責蒐集可操作候選欄位、附近文字、型別與選項；不把特定網站欄位名稱寫死。
-- Decision Provider 在整張表單上下文中選擇對應的 Profile 資料鍵或略過。未來可擴增多階段頁面分析、控制項選項決策。
-- Decision API **不取得 Profile 實際值**。欄位說明、頁面標題、網址（去除 query 與 fragment）、DOM 上下文會提供給遠端 Provider；網頁文字本身也可能包含個人資料，部署前需評估。
+- 本機先建立 DecisionPlan。使用者另外啟用時，Cloudflare 只對未配對欄位提供建議。背景程序只採用分數達 0.9 的建議，且需使用者勾選。門檻未經實機校準。
+- Cloudflare 請求使用固定詞彙、欄位結構與標準鍵。網址、標題、原始標籤、選項及自訂欄位內容不傳送。
 - Resolve/Executor 只在本地從解鎖的 Profile 取值並操作 DOM。填寫完畢不自動提交。
 
 ## 模組相依方向
@@ -66,7 +66,7 @@ entrypoints          （WXT 背景／內容／Popup／Options 入口）
 - `storage.local` 保存密文及 KDF salt、IV、版本等必要資訊，不能自行視為加密儲存。
 - 不保存主密碼；解鎖後的資料和金鑰存在背景執行環境記憶體，重新鎖定時放棄參照，但不保證 GC 立即清除。
 - 此方案主要降低 Firefox 設定檔／備份被離線複製後的資料外洩風險，**不能**防止已解鎖狀態、惡意擴充功能或遭入侵的執行環境造成的外洩。
-- API Token 保存在同一 Vault。Profile 實際值不用於 Decision API 請求，但內容頁面的上下文會傳送到使用者指定的遠端 API。
+- API Token 保存在同一 Vault。Profile 實際值不用於 Decision API 請求，啟用雲端時會透露固定提示詞與欄位類別。
 - 忘記密碼且沒有額外復原機制時，無法還原資料；Encrypted Backup 不等於解密復原金鑰。
 
 ## 擴充方式

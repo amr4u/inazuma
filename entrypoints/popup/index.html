@@ -8,7 +8,7 @@
 </head>
 <body class="popup">
   <header><strong>Decision Formfill</strong><span class="small">Firefox</span></header>
-  <p class="subhead">使用 Decision API 理解並填寫網頁表單</p>
+  <p class="subhead">先在本機配對，確認後才填入。網頁可能即時讀取填入的資料。</p>
   <div id="message" role="status" class="status"></div>
   <section id="uninitialized" hidden>
     <p>尚未建立加密 Profile。</p>
@@ -20,8 +20,16 @@
   </section>
   <section id="ready" hidden>
     <label>目前 Profile <select id="profiles"></select></label>
-    <label class="inline"><input id="overwrite" type="checkbox" />覆蓋已填欄位</label>
-    <button id="fill" type="button" class="primary">智慧填寫目前頁面</button>
+    <label class="inline"><input id="overwrite" type="checkbox" />列出已有內容的欄位（逐欄確認）</label>
+    <label class="inline" id="cloud-label" hidden><input id="cloud" type="checkbox" />啟用 Cloudflare 輔助（傳送分類提示，可能計費）</label>
+    <button id="fill" type="button" class="primary">預覽目前頁面</button>
+    <section id="review" hidden>
+      <strong id="origin"></strong>
+      <div id="rows"></div>
+      <button id="apply" type="button" class="primary">填入勾選的欄位</button>
+      <button id="cancel" type="button">取消</button>
+    </section>
+    <button id="undo" type="button">復原上次填寫</button>
     <div class="button-row"><button id="open-options" type="button">管理 Profile / API</button><button id="lock" type="button">鎖定</button></div>
   </section>
   <script type="module" src="./main.ts"></script>

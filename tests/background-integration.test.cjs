@@ -30,7 +30,7 @@ test('built Firefox background handles encrypted setup, provider call and fill',
   };
   const code=fs.readFileSync(path.join(root,'dist-firefox-offline/background.js'),'utf8');
   vm.runInNewContext(code,{browser,fetch,Response,crypto:globalThis.crypto,TextEncoder,TextDecoder,btoa,atob,
-      Uint8Array,structuredClone,Date,URL,console,JSON});
+      Uint8Array,structuredClone,Date,URL,console,JSON,AbortSignal,setTimeout:(fn,ms)=>setTimeout(fn,ms).unref()});
   const send=async(request)=>{
     const result=await listener(request,{url:'moz-extension://test/popup/index.html'});
     if(!result.ok)throw Error(result.error);
@@ -43,15 +43,29 @@ test('built Firefox background handles encrypted setup, provider call and fill',
     {key:'pass',label:'密碼',description:'パスワード',type:'secret',value:'not-a-real-password'},
   ]}});
   await send({type:'saveProvider',accountId:'my-account',token:'my-token'});
-  const result=await send({type:'fill'});
-  assert.equal(result.report.applied,2);
+  const local=await send({type:'preview'});
+  assert.equal(calls.length,0);
+  assert.equal(apply,undefined);
+  assert.equal(local.rows.length,1);
+  assert.equal(local.rows[0].fieldId,'f1');
+  await send({type:'preview',cloud:true});
+  assert.equal(calls.length,0);
+  snapshot.fields.push({...snapshot.fields[0],id:'f3',label:'Contact',name:'x',inputType:'text',autocomplete:''});
+  const preview=await send({type:'preview',cloud:true});
+  assert.equal(preview.rows.length,2);
+  assert.equal(calls.length,1);
+  await assert.rejects(send({type:'apply',token:local.token,ids:['f1']}),/失效/);
+  const result=await send({type:'apply',token:preview.token,ids:['f1','f2']});
+  assert.equal(result.applied,1);
+  await assert.rejects(send({type:'apply',token:preview.token,ids:['f1']}),/失效/);
   assert.deepEqual(JSON.parse(JSON.stringify(apply)),[
     {fieldId:'f1',value:'me@example.net'},
-    {fieldId:'f2',value:'not-a-real-password'},
   ]);
   assert.ok(!JSON.stringify(calls).includes('me@example.net'));
   assert.ok(!JSON.stringify(calls).includes('not-a-real-password'));
   assert.ok(!JSON.stringify(store).includes('my-token'));
+  const approval=await send({type:'preview'});
   await send({type:'lock'});
+  await assert.rejects(send({type:'apply',token:approval.token,ids:['f1']}),/失效/);
   assert.equal((await send({type:'status'})).unlocked,false);
 });

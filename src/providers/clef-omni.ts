@@ -1,6 +1,16 @@
 import type { PageSnapshot, ProfileSchema, DecisionPlan, FieldDecision } from '../common/types';
 import type { DecisionProvider } from '../decision/provider';
 
+import {publicKeys,role} from '../decision/local';
+
+// Only constant vocabulary and structural facts cross the network boundary.
+function signals(field:PageSnapshot['fields'][number]) {
+  const tokens = [field.label,field.name,field.placeholder,field.context].join(' ').toLowerCase();
+  const words=['contact','address','shipping','billing','confirm','first','last','mail','mobile','zip','name',
+    '姓','名','かな','カナ','住所','都道府県','電話','郵便','市区町村','メール','確認','配送','請求','建物'];
+  return {kind:field.kind,role:role(field),hints:words.filter(word=>tokens.includes(word)),required:!!field.required};
+}
+
 interface ClefChoiceAnswer {
   type?: string;
   choice?: string;
@@ -24,9 +34,10 @@ export class CloudflareClefOmniProvider implements DecisionProvider {
 
   async decide(snapshot: PageSnapshot, schema: ProfileSchema): Promise<DecisionPlan> {
     const fields = snapshot.fields;
+    const allowed=schema.fields.filter(f=>f.type!=='secret' && publicKeys.has(f.key));
     if (!fields.length) return { providerId: this.id, fields: [] };
-    if (schema.fields.length + 1 > MAX_OPTIONS) throw new Error('Profile 欄位數超出目前 Clef Adapter 支援範圍');
-    if (!schema.fields.length) throw new Error('所選 Profile 尚未建立欄位');
+    if (allowed.length + 1 > MAX_OPTIONS) throw new Error('Profile 欄位數超出目前 Clef Adapter 支援範圍');
+    if (!allowed.length) throw new Error('所選 Profile 尚未建立欄位');
     const decisions: FieldDecision[] = [];
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.accountId)}/ai/run/@cf/cloudflare/clef-omni`;
 
@@ -35,25 +46,24 @@ export class CloudflareClefOmniProvider implements DecisionProvider {
       const criteria: Record<string, string> = {
         skip: 'The input should remain unfilled: unrelated, uncertain, promotional opt-in or no appropriate profile field.',
       };
-      for (let i = 0; i < schema.fields.length; i++) {
-        const field = schema.fields[i];
-        criteria[`p${i}`] = `${field.label}. Key: ${field.key}. ${field.description ?? ''}. Data type: ${field.type}`;
+      for (let i = 0; i < allowed.length; i++) {
+        const field = allowed[i];
+        criteria[`p${i}`] = field.key.replaceAll('_',' ');
       }
       const questions: Record<string, unknown> = {};
       for (let i = 0; i < chunk.length; i++) {
         questions[`f${i}`] = {
           type: 'choice',
-          instructions: `For DOM element ${chunk[i].id}, choose the corresponding user's profile field. Use context of neighboring elements and grouped labels, not only its own name. Choose skip if not confidently related.`,
+          instructions: `For DOM element f${i}, choose the corresponding user's profile field. Use context of neighboring elements and grouped labels, not only its own name. Choose skip if not confidently related.`,
           criteria,
         };
       }
       const state = {
         task: 'Analyze a complete web form and choose values to fill, using only the provided profile field descriptions. The state contains no profile values.',
-        page: { url: safePageUrl(snapshot.url), title: snapshot.title },
-        // Include all fields for contextual understanding, even if questions are batched.
-        fields: fields.map(f => ({...f, options: f.options?.slice(0, 32)})),
+        fields:chunk.map((field,i)=>({id:'f'+i,...signals(field)})),
       };
       const response = await this.request(endpoint, {
+        signal:AbortSignal.timeout(15000),redirect:'error',
         method: 'POST',
         headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: 'clef-omni', state, questions }),
@@ -62,7 +72,7 @@ export class CloudflareClefOmniProvider implements DecisionProvider {
       try { envelope = await response.json() as ClefEnvelope; }
       catch { throw new Error(`Decision API 回應格式無效（HTTP ${response.status}）`); }
       if (!response.ok || envelope.success === false) {
-        const reason = envelope.errors?.map(e => e.message).filter(Boolean).join('; ');
+        const reason = response.status===429?'已達請求上限，請改用本機模式':'';
         throw new Error(`Decision API 請求失敗（HTTP ${response.status}）${reason ? `：${reason}` : ''}`);
       }
       const answers = envelope.result?.answers ?? envelope.answers;
@@ -72,17 +82,11 @@ export class CloudflareClefOmniProvider implements DecisionProvider {
         if (!answer || typeof answer.choice !== 'string') continue;
         const code = answer.choice;
         const index = /^p\d+$/.test(code) ? Number(code.slice(1)) : -1;
-        const key = index >= 0 && index < schema.fields.length ? schema.fields[index].key : null;
+        const key = index >= 0 && index < allowed.length ? allowed[index].key : null;
         decisions.push({ fieldId: chunk[i].id, profileKey: key,
           score: typeof answer.confidence === 'number' ? answer.confidence : undefined });
       }
     }
     return { providerId: this.id, fields: decisions };
   }
-}
-
-/** Do not send URL query parameters (which may contain temporary tokens). */
-function safePageUrl(input: string): string {
-  try { const url = new URL(input); return `${url.origin}${url.pathname}`; }
-  catch { return ''; }
 }

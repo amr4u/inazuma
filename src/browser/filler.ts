@@ -1,70 +1,76 @@
 import type { FillAction, FillReport } from '../common/types';
-import { resolveElement } from './capture';
+import {currentTarget,type Control} from './capture';
 
-function normalize(value: string): string {
-  return value.normalize('NFKC').trim().toLocaleLowerCase().replace(/[\s\-－]/g, '');
+function normalize(s:string):string {
+  return s.normalize('NFKC').toLowerCase().replace(/[\s－-]/g,'');
 }
-function inputEvent(el: Element): void {
-  el.dispatchEvent(new Event('input', { bubbles:true }));
-  el.dispatchEvent(new Event('change', { bubbles:true }));
-}
-function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  if (setter) setter.call(el, value); else el.value = value;
-  inputEvent(el);
-}
-function findOption(value: string, options: Array<{value: string; label: string}>): string | undefined {
-  const target = normalize(value);
-  return options.find(o => normalize(o.value) === target || normalize(o.label) === target)?.value;
-}
-function applyOne(el: HTMLElement | HTMLInputElement[], value: string): boolean {
-  if (Array.isArray(el)) {
-    const target = findOption(value, el.map(r => ({value:r.value, label:r.labels?.[0]?.textContent?.trim() || r.value})));
-    if (target === undefined) return false;
-    const radio = el.find(r => r.value === target);
-    if (!radio || radio.disabled) return false;
-    radio.checked = true;
-    inputEvent(radio);
-    return true;
-  }
-  if (!el.isConnected) return false;
-  if (el instanceof HTMLSelectElement) {
-    const choice = findOption(value, Array.from(el.options).map(o => ({value:o.value,label:o.textContent || ''})));
-    if (choice === undefined) return false;
-    el.value = choice;
-    inputEvent(el);
-    return true;
-  }
-  if (el instanceof HTMLInputElement) {
-    if (el.type === 'checkbox') {
-      const truth = ['true','yes','1','on','是','はい','checked'].includes(normalize(value));
-      const falsehood = ['false','no','0','off','否','いいえ','unchecked'].includes(normalize(value));
-      if (!truth && !falsehood) return false;
-      el.checked = truth;
-      inputEvent(el);
-      return true;
-    }
-    if (el.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    setNativeValue(el, value);
-    return true;
-  }
-  if (el instanceof HTMLTextAreaElement) { setNativeValue(el, value); return true; }
-  return false;
+// Some state selectors expose only postal abbreviations.
+const usRegions = new Map(
+  ('AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|'+
+   'FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|'+
+   'MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|'+
+   'NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|'+
+   'OR Oregon|PA Pennsylvania|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|'+
+   'VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming')
+    .split('|').map(row=>[normalize(row.slice(3)),normalize(row.slice(0,2))])
+);
+function option(el:HTMLSelectElement,value:string):string|undefined {
+  const text=normalize(value);
+  const options=Array.from(el.options).filter(o=>o.value && !o.matches(':disabled') && !o.hidden);
+  const labels=options.map(o=>normalize(o.label));
+  const regionList=['ca','ny','tx'].every(code=>labels.includes(code));
+  const matches=options.filter((o,i)=>normalize(o.value)===text || labels[i]===text ||
+    (text==='unitedstates' && ['usa','unitedstatesofamerica'].includes(labels[i])) ||
+    (regionList && labels[i]===usRegions.get(text)) ||
+    (normalize(o.value)===usRegions.get(text) && labels[i]===normalize(o.value)+text));
+  const values=new Set(matches.map(o=>o.value));
+  if(values.size===1 && !Array.from(el.options).some(o=>values.has(o.value) && !matches.includes(o))) return matches[0].value;
 }
 
-export function applyActions(actions: FillAction[]): FillReport {
-  const details: string[] = [];
-  let applied = 0;
-  for (const action of actions) {
-    const el = resolveElement(action.fieldId);
-    if (!el) { details.push(`${action.fieldId}: element no longer available`); continue; }
-    try {
-      if (applyOne(el, action.value)) applied++;
-      else details.push(`${action.fieldId}: unsupported control or option not found`);
-    } catch {
-      details.push(`${action.fieldId}: page rejected input`);
-    }
-  }
-  return { applied, skipped:actions.length - applied, details };
+function setValue(el:Control,value:string):void {
+  const proto=el instanceof HTMLSelectElement ? HTMLSelectElement.prototype :
+    el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);
+  for(const type of ['input','change']) el.dispatchEvent(new Event(type,{bubbles:true}));
 }
+
+interface Change {id:string;before:string;after:string}
+let history:Change[]=[];
+let busy=false;
+let expiry:number|undefined;
+export async function applyActions(actions:FillAction[],undo=false):Promise<FillReport> {
+  if(busy) throw new Error('填寫中，請稍候');
+  busy=true;
+  try {
+    const changes:Change[]=[],details:string[]=[];
+    const attempts=undo ? history.slice().reverse() : actions.map(a=>({id:a.fieldId,before:'',after:a.value}));
+    history=[];
+    for(const item of attempts) {
+      const el=currentTarget(item.id,undo?item.after:undefined);
+      if (!el) {details.push('欄位已變更');continue;}
+      const before=el.value;
+      const after=undo?item.before:el instanceof HTMLSelectElement?option(el,item.after):item.after;
+      if(after===undefined) {details.push('選項不符');continue;}
+      if(!undo && el instanceof HTMLInputElement) {
+        const copy=el.cloneNode(false) as HTMLInputElement;
+        copy.removeAttribute('form');
+        copy.value=after;
+        if(copy.value!==after || !copy.validity.valid) {details.push('格式不符');continue;}
+      }
+      try {
+        setValue(el,after);
+        changes.push({id:item.id,before,after});
+      } catch {details.push('網頁拒絕輸入');}
+    }
+    if(changes.length) await new Promise(resolve=>setTimeout(resolve,650));
+    const verified=changes.filter(c=>!!currentTarget(c.id,c.after));
+    if(!undo) {
+      history=verified;
+      window.clearTimeout(expiry);
+      expiry=window.setTimeout(discardHistory,120000);
+    }
+    if(verified.length!==changes.length) details.push('頁面已重設或修改欄位');
+    return {applied:verified.length,skipped:attempts.length-verified.length,details};
+  } finally {busy=false;}
+}
+export function discardHistory():void {history=[];}

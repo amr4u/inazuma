@@ -24,3 +24,8 @@ button:disabled { opacity:.55; cursor:wait; }
 .field-grid label { margin:0; }
 .field-row .button-row { justify-content:flex-end; }
 @media(max-width:490px) { .options { padding:12px; } .field-grid { grid-template-columns:1fr; } }
+[hidden] { display:none !important; }
+#review { overflow-wrap:anywhere; }
+#rows { max-height:175px; overflow:auto; }
+#rows label { margin:0; padding:8px 0; border-bottom:1px solid #8884; }
+#review button, #undo { margin-top:8px; }

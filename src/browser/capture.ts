@@ -1,83 +1,123 @@
-import type { FieldKind, FormField, PageSnapshot, FormOption } from '../common/types';
+import type { FormField, PageSnapshot } from '../common/types';
+import {eligible} from '../decision/local';
 
-let nextId = 1;
-const elements = new Map<string, HTMLElement | HTMLInputElement[]>();
-const MAX_FIELDS = 180;
-
-function normalized(text: string | null | undefined, max = 180): string {
-  return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+interface Target {
+  node:Control;
+  form:HTMLFormElement|null;
+  url:string;
+  signature:string;
+  before:string;
 }
-function labelOf(el: HTMLElement): string {
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
-    const labels = Array.from(el.labels ?? []);
-    if (labels.length) return normalized(labels.map(l => l.textContent).join(' '));
+const targets=new Map<string,Target>();
+let expiry:number|undefined;
+function clean(text?:string|null):string {
+  return (text??'').replace(/\s+/g,' ').trim().slice(0,180);
+}
+
+function label(el:Control):string {
+  const aria=el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')?.split(/\s+/)
+    .map(id=>document.getElementById(id)?.textContent).join(' ');
+  if (aria) return clean(aria);
+  const labels=Array.from(el.labels??[]).map(l=>{
+    // Avoid collecting text from options and neighbouring controls.
+    const copy=l.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('select,textarea,script,style,input').forEach(x=>x.remove());
+    return copy.textContent;
+  });
+  if (clean(labels.join(' '))) return clean(labels.join(' '));
+  const direct=el.previousElementSibling;
+  if (direct?.matches('label,div,span') && !direct.querySelector('input,select,textarea') &&
+      clean(direct.textContent).length>1 && clean(direct.textContent).length<70 &&
+      !clean(el.previousSibling?.nodeType===Node.TEXT_NODE?el.previousSibling.textContent:'')) return clean(direct.textContent);
+  const term=el.closest('dd')?.previousElementSibling;
+  if(term?.matches('dt')) return clean(term.textContent);
+  const parentLabel=el.parentElement?.previousElementSibling;
+  if((parentLabel?.matches('label:not([for]),.formLabel') || parentLabel?.matches('div') && parentLabel.querySelector('label:only-child')) &&
+     el.parentElement?.querySelectorAll('input:not([type=hidden]),textarea,select').length===1) return clean(parentLabel.textContent);
+  const sibling=el.parentElement?.previousElementSibling;
+  if(sibling?.matches('div,span') && el.parentElement?.parentElement?.matches('.row,.form-group') &&
+    !sibling.querySelector('input,select,textarea') && clean(sibling.textContent).length<80) return clean(sibling.textContent);
+  const row=el.closest('tr')?.previousElementSibling;
+  if(row?.matches('tr') && row.children.length===1 && !row.querySelector('input,select,textarea') &&
+     clean(row.textContent).length<80 && !el.closest('td')?.previousElementSibling) return clean(row.textContent);
+  let prev=el.previousSibling;
+  while(prev && !clean(prev.textContent)) prev=prev.previousSibling;
+  if (prev?.nodeType===Node.TEXT_NODE) return clean(prev.textContent);
+  const cell=el.closest('td')?.previousElementSibling;
+  if (cell && !cell.querySelector('input,select,textarea')) return clean(cell.textContent);
+  if (prev instanceof HTMLElement && prev.matches('label,span,b,strong,div') &&
+      !prev.querySelector('input,select,textarea')) return clean(prev.textContent);
+  // Discard debug metadata from captured forms.
+  return clean(/^overall type:/i.test(el.title)?'':el.title || el.getAttribute('attr-name'));
+}
+
+function visible(el:Control):boolean {
+  if (!el.isConnected || el.matches(':disabled,[readonly]') ||
+      el.closest('[inert],[hidden],[aria-hidden="true"]')) return false;
+  if (el instanceof HTMLSelectElement && el.multiple) return false;
+  const rect=el.getBoundingClientRect();
+  if(rect.width<=1 || rect.height<=1 || rect.right+scrollX<=0 || rect.bottom+scrollY<=0) return false;
+  for(let n:Element|null=el;n;n=n.parentElement) {
+    const style=getComputedStyle(n);
+    if (style.visibility!=='visible'||style.display==='none'||style.opacity==='0'||style.contentVisibility==='hidden') return false;
   }
-  return normalized(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') &&
-    document.getElementById(el.getAttribute('aria-labelledby')!)?.textContent ||
-    el.getAttribute('placeholder') || el.getAttribute('title') || '');
-}
-function contextOf(el: HTMLElement): string {
-  const wrapper = el.closest('fieldset, td, li, .form-group, .field, [role="group"]') || el.parentElement;
-  const legend = el.closest('fieldset')?.querySelector('legend')?.textContent || '';
-  return normalized([legend, wrapper?.textContent].filter(Boolean).join(' | '), 240);
-}
-function kindOf(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): FieldKind {
-  if (el instanceof HTMLSelectElement) return 'select';
-  if (el instanceof HTMLTextAreaElement) return 'textarea';
-  if (el.type === 'checkbox') return 'checkbox';
-  if (el.type === 'radio') return 'radio';
-  if (el.type === 'date') return 'date';
-  return 'text';
-}
-function selectable(el: Element): boolean {
-  if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) return false;
-  if (el.disabled || ('readOnly' in el && el.readOnly) || el.closest('[inert]')) return false;
-  if (el instanceof HTMLInputElement && ['hidden','submit','button','reset','file','image','color','range'].includes(el.type)) return false;
   return true;
 }
-function extractOptions(el: HTMLSelectElement): FormOption[] {
-  return Array.from(el.options).slice(0, 100).map(o => ({ value:o.value, label:normalized(o.textContent) }));
+
+// A generic name beside card fields often refers to the cardholder.
+function paymentContext(el:Control):boolean {
+  const group=el.form ?? document;
+  const nodes=Array.from(group.querySelectorAll<Control>('input,textarea,select'));
+  const i=nodes.indexOf(el);
+  if(el.id && nodes.some(n=>n!==el && n.id===el.id)) return true;
+  return nodes.slice(Math.max(i-3,0),i+4).some(n=>
+    /cc-|ccnum|ccfield|cvv|credit.?card|card.?number|カード番号|卡號|卡号/i.test(
+      [n.autocomplete,n.name,n.id,n.getAttribute('placeholder'),label(n)].join(' ')));
+}
+function nodeGroup(el:Control):number {
+  return el.form?Array.from(document.forms).indexOf(el.form):-1;
+}
+function describe(el:Control,id:string):FormField {
+  const select=el instanceof HTMLSelectElement;
+  const rawLabel=label(el);
+  const privateId=/password|passcode|cc[-_]?num|one[-_]?time|credit[-_]?card|card[-_]?number|cvv|captcha|otp/i.test(el.id);
+  const nearCard=/name|名前|姓名|氏名|フルネーム/i.test([el.name,el.id,el.getAttribute('placeholder'),rawLabel].join(' ')) && paymentContext(el);
+  const legend=clean(el.closest('fieldset')?.querySelector('legend')?.textContent);
+  const options=select?Array.from(el.options).slice(0,300).map(o=>({label:clean(o.textContent),value:o.value})):undefined;
+  return {
+    id,kind:select?'select':el instanceof HTMLTextAreaElement?'textarea':el.type==='date'?'date':'text',
+    inputType:select?'select':el.type,label:rawLabel,name:el.name||el.id,elementId:el.id,
+    placeholder:el.getAttribute('placeholder')??'',autocomplete:el.getAttribute('autocomplete')??'',
+    context:privateId||nearCard?'payment':legend,group:nodeGroup(el),filled:!!el.value,required:el.required,options,
+    maxLength:select?undefined:el.maxLength,pattern:el.getAttribute('pattern')??''
+  };
 }
 
-export function capturePage(): PageSnapshot {
-  elements.clear();
-  nextId = 1;
-  const fields: FormField[] = [];
-  const radioGroups = new Map<string, HTMLInputElement[]>();
-  const controls = Array.from(document.querySelectorAll('input, select, textarea')).filter(selectable) as
-    Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>;
-  for (const el of controls) {
-    if (fields.length >= MAX_FIELDS) break;
-    if (el instanceof HTMLInputElement && el.type === 'radio') {
-      const groupKey = `${el.form?.id || ''}\0${el.name || el.id}`;
-      if (!radioGroups.has(groupKey)) radioGroups.set(groupKey, []);
-      radioGroups.get(groupKey)!.push(el);
-      continue;
-    }
-    const id = `f${nextId++}`;
-    elements.set(id, el);
-    fields.push({
-      id, kind:kindOf(el), inputType:el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
-      label:labelOf(el), name:el.getAttribute('name') ?? '', placeholder:el.getAttribute('placeholder') ?? '',
-      autocomplete:el.getAttribute('autocomplete') ?? '', context:contextOf(el),
-      filled:el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : Boolean(el.value),
-      required:el.required,
-      options:el instanceof HTMLSelectElement ? extractOptions(el) : undefined,
-    });
+export function capturePage():PageSnapshot {
+  targets.clear();
+  window.clearTimeout(expiry);
+  expiry=window.setTimeout(()=>targets.clear(),300000);
+  const fields:FormField[]=[];
+  const token=crypto.randomUUID();
+  for(const node of Array.from(document.querySelectorAll<Control>('input,select,textarea'))) {
+    if (fields.length>=180) break;
+    if (!visible(node)) continue;
+    const id=token+'-'+fields.length;
+    const field=describe(node,id);
+    if (!eligible(field)) continue;
+    fields.push(field);
+    targets.set(id,{node,form:node.form,url:location.href,signature:JSON.stringify(field),before:node.value});
   }
-  for (const radios of radioGroups.values()) {
-    if (fields.length >= MAX_FIELDS) break;
-    const first = radios[0];
-    const id = `f${nextId++}`;
-    elements.set(id, radios);
-    fields.push({
-      id, kind:'radio', inputType:'radio', label:labelOf(first) || contextOf(first), name:first.name,
-      placeholder:'', autocomplete:'', context:contextOf(first), required:radios.some(r => r.required),
-      filled:radios.some(r => r.checked),
-      options:radios.map(r => ({ value:r.value, label:labelOf(r) || r.value })),
-    });
-  }
-  return { url:location.href, title:document.title.slice(0, 120), fields };
+  return {url:location.href,title:document.title.slice(0,120),fields};
 }
 
-export function resolveElement(id: string): HTMLElement | HTMLInputElement[] | undefined { return elements.get(id); }
+// A fresh scan invalidates all previous IDs, even if the new page has the same controls.
+export function currentTarget(id:string, expected?:string):Control|undefined {
+  const t=targets.get(id);
+  if (!t || location.href!==t.url || t.node.form!==t.form || !visible(t.node) ||
+      t.node.value!==(expected??t.before)) return;
+  const descriptor=describe(t.node,id);
+  descriptor.filled=!!t.before;
+  if (JSON.stringify(descriptor)===t.signature) return t.node;
+}

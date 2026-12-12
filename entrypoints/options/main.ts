@@ -15,7 +15,9 @@ const starterFields: ProfileField[] = [
   ['prefecture','都道府縣','都道府県／県','text'],
   ['address','地址','住所／市区町村／番地','text'],
   ['building','建物名稱','建物名／部屋番号','text'],
-  ['password','密碼','パスワード／密碼確認欄位也使用這個值','secret'],
+  ['city','市區町村','市区町村／City','text'],
+  ['country','國家','国／Country','text'],
+  ['company','公司','会社名／Company','text'],
 ].map(([key,label,description,type])=>({key,label,description,type:type as ProfileFieldType,value:''}));
 draft=emptyProfile();
 

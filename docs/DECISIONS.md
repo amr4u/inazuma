@@ -7,7 +7,7 @@
 | D-001 | 專案定位為通用自動填寫表單，而非只用於會員註冊 | 可涵蓋註冊、配送、報名、問卷等用途 |
 | D-002 | **Firefox-only**，支援 Desktop 與 Android | Android Firefox 支援 WebExtensions，不需要為 Chrome 維護相容層 |
 | D-003 | 不依賴瀏覽器原生 Autofill | 一般 Extension 無法取得原生 Autofill 儲存的完整個人資料 |
-| D-004 | Decision API 從頁面語意分析階段就參與 | 避免退化成純粹欄位 `name` → 資料鍵對照器 |
+| D-004 | 預設本機配對，使用者可逐次啟用 AI 輔助未配對項 | 降低資料外傳與 API 成本 |
 | D-005 | Decision Provider 可替換；第一版 Clef-omni、BYOK | 支援未來不同 Decision API；不用自建後端 |
 | D-006 | Profile 獨立模組，支援多份與自訂欄位 | 領域資料管理不依賴 DOM 或雲端模型 |
 | D-007 | ProfileVault 的 KeyProvider 和 Repository 分離 | 日後可替換儲存與解鎖機制，避免重寫整體表單引擎 |
