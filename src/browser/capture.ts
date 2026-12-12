@@ -6,7 +6,10 @@ interface Target {
   node:Control;
   form:HTMLFormElement|null;
   url:string;
-  root:Node;
+  root:Document|ShadowRoot;
+  parent:ParentNode|null;
+  identifier:string;
+  unique:boolean;
   signature:string;
   emptySelect?:string;
   before:string;
@@ -29,13 +32,16 @@ function parentAcrossRoots(el:Element):Element|null {
 }
 
 // Visit light DOM once, including slotted controls, and descend into open component trees.
-function* controls(root:Document|ShadowRoot,depth=0):Generator<Control> {
+function* controls(root:Document|ShadowRoot,depth=0,onRoot?:(root:ShadowRoot)=>void):Generator<Control> {
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
   for(let next=walker.nextNode();next;next=walker.nextNode()){
     const node=next as Element;
     if(node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement)
       yield node;
-    if(node.shadowRoot && depth<16) yield* controls(node.shadowRoot,depth+1);
+    if(node.shadowRoot && depth<16) {
+      onRoot?.(node.shadowRoot);
+      yield* controls(node.shadowRoot,depth+1,onRoot);
+    }
   }
 }
 
@@ -133,23 +139,37 @@ function describe(el:Control,id:string):FormField {
   };
 }
 
-export function capturePage():PageSnapshot {
-  targets.clear();
+export function capturePage(keep?:Set<string>,edited?:WeakSet<EventTarget>,onRoot?:(root:ShadowRoot)=>void):PageSnapshot {
+  for(const id of targets.keys()) if(!keep?.has(id)) targets.delete(id);
   window.clearTimeout(expiry);
   expiry=window.setTimeout(()=>targets.clear(),300000);
   const fields:FormField[]=[];
   const token=crypto.randomUUID();
-  for(const node of controls(document)) {
+  const seen=new Map<ParentNode,Map<string,Target>>();
+  for(const node of controls(document,0,onRoot)) {
     if (fields.length>=180) break;
     if (!visible(node)) continue;
     const id=token+'-'+fields.length;
     const field=describe(node,id);
     if (!eligible(field)) continue;
+    // A user-cleared field must stay empty during a multi-step session.
+    if(edited?.has(node)) field.filled=true;
     fields.push(field);
     const waiting=node instanceof HTMLSelectElement && !node.value &&
       !Array.from(node.options).some(o=>o.value && !o.matches(':disabled') && !o.hidden);
-    targets.set(id,{node,form:node.form,root:tree(node),url:location.href,signature:JSON.stringify(field),
-      emptySelect:waiting?JSON.stringify({...field,options:undefined}):undefined,before:node.value});
+    const parent=node.parentNode;
+    const identifier=node.name||node.id;
+    const t:Target={node,form:node.form,root:tree(node),url:location.href,signature:JSON.stringify(field),
+      parent,identifier,unique:!!identifier && !!parent,
+      emptySelect:waiting?JSON.stringify({...field,options:undefined}):undefined,before:node.value};
+    if(parent && identifier){
+      const group=seen.get(parent)??new Map<string,Target>();
+      const other=group.get(identifier);
+      if(other) other.unique=t.unique=false;
+      group.set(identifier,t);
+      seen.set(parent,group);
+    }
+    targets.set(id,t);
   }
   return {url:location.href,title:document.title.slice(0,120),fields};
 }
@@ -180,4 +200,23 @@ export function refreshOptions(id:string):boolean {
   t.signature=JSON.stringify(field);
   t.emptySelect=undefined;
   return true;
+}
+
+// A framework can replace an input when another field dispatches a change event.
+// Never search the entire page or move an approval to a different form or wrapper.
+export function recoverReplacement(id:string,expected=''):Control|undefined {
+  const t=targets.get(id);
+  if(!t || !t.unique || t.before || t.node.isConnected || !t.parent?.isConnected ||
+    t.url!==location.href || t.node.value!==expected) return;
+  const matches=Array.from(t.parent.children).filter((n):n is Control=>
+    (n instanceof HTMLInputElement || n instanceof HTMLSelectElement || n instanceof HTMLTextAreaElement) &&
+    (n.name||n.id)===t.identifier);
+  if(matches.length!==1) return;
+  const node=matches[0];
+  if(node.form!==t.form || tree(node)!==t.root || node.value!==expected || !visible(node)) return;
+  const field=describe(node,id);
+  field.filled=false;
+  if(!eligible(field) || JSON.stringify(field)!==t.signature) return;
+  t.node=node;
+  return node;
 }

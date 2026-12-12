@@ -1,3 +1,4 @@
+import { StepController } from './steps';
 import {localPlan,eligible} from '../decision/local';
 import { createMappings, fingerprintFields, mappingChoices, recalledKeys } from '../decision/site-mappings';
 import type { QuickSite, MappingEdit, Preview, FillReport, PageSnapshot, Profile, RpcRequest, RpcResponse } from '../common/types';
@@ -10,6 +11,7 @@ import { resolveActions } from '../decision/resolve';
 
 const vault = new ProfileVault(new BrowserProfileRepository());
 const profiles = new ProfileService(vault);
+const steps = new StepController(()=>vault.read());
 
 
 interface Scan {
@@ -139,6 +141,8 @@ async function fillRemembered(site:QuickSite):Promise<FillReport> {
 }
 
 async function respond(request: RpcRequest): Promise<unknown> {
+  if(!['status','stepStatus','listProfiles','getProfile','getProvider','exportVault'].includes(request.type))
+    steps.stop();
   if (['lock','unlock','createVault','importVault','selectProfile','saveProfile','removeProfile','saveProvider'].includes(request.type)) invalidate();
   switch (request.type) {
     case 'status': {
@@ -152,7 +156,7 @@ async function respond(request: RpcRequest): Promise<unknown> {
         if(doc.siteMappings?.some(m=>m.profileId===doc.activeProfileId && m.origin===origin && m.key))
           quickSite={origin,profileId:doc.activeProfileId,tab:active.id};
       }
-      return { exists, unlocked, quickSite, profiles:doc?.profiles.map(p => ({ id:p.id,name:p.name,fieldCount:p.fields.length })) ?? [],
+      return { exists, unlocked, quickSite, steps:steps.status(quickSite), profiles:doc?.profiles.map(p => ({ id:p.id,name:p.name,fieldCount:p.fields.length })) ?? [],
         activeProfileId: doc?.activeProfileId ?? null, providerConfigured:Boolean(doc?.providers.some(p => p.accountId && p.token)) };
     }
     case 'createVault': await vault.create(request.password); return null;
@@ -168,6 +172,9 @@ async function respond(request: RpcRequest): Promise<unknown> {
     case 'getProvider': return profiles.getProviderSummary();
     case 'saveProvider': await profiles.saveProvider(request.accountId, request.token); return null;
     case 'preview': return preview(Boolean(request.overwrite),Boolean(request.cloud));
+    case 'startSteps': invalidate(); return steps.start(request.site);
+    case 'stopSteps': return null;
+    case 'stepStatus': return steps.status(request.site)??null;
     case 'fillRemembered': return fillRemembered(request.site);
     case 'saveMappings': return updateMappings(request.token,request.edits??[]);
     case 'forgetSite': return updateMappings(request.token);

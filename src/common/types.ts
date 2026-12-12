@@ -94,6 +94,7 @@ export interface VaultDocument {
   activeProviderId: string | null;
 }
 
+export interface StepStatus { expires:number; applied:number; skipped:number; batches:number }
 export interface QuickSite { origin:string; profileId:string; tab:number }
 
 export type RpcRequest =
@@ -111,6 +112,9 @@ export type RpcRequest =
   | { type: 'getProvider' }
   | { type: 'saveProvider'; accountId: string; token?: string }
   | { type: 'preview'; overwrite?: boolean; cloud?:boolean }
+  | { type: 'startSteps'; site:QuickSite }
+  | { type: 'stopSteps' }
+  | { type: 'stepStatus'; site:QuickSite }
   | { type: 'fillRemembered'; site:QuickSite }
   | { type: 'saveMappings'; token:string; edits:MappingEdit[] }
   | { type: 'forgetSite'; token:string }

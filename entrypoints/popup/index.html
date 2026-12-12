@@ -23,7 +23,15 @@
     <section id="quick" hidden>
       <strong id="quick-site"></strong>
       <p class="small">直接填入此網站已記住的空白欄位，僅使用本機資料。</p>
-      <button id="quick-fill" type="button" class="primary">一鍵填入已記住的欄位</button>
+      <div id="quick-actions">
+        <button id="quick-fill" type="button" class="primary">一鍵填入已記住的欄位</button>
+        <button id="start-steps" type="button">接續填寫 2 分鐘</button>
+        <p class="small">只填目前頁面及後續步驟中已記住的空白欄位。關閉彈窗後仍會繼續，切換分頁或重新載入即停止。請自行按下一步。</p>
+      </div>
+      <div id="step-controls" hidden>
+        <p id="step-progress"></p>
+        <button id="stop-steps" type="button" class="danger">停止接續填寫</button>
+      </div>
     </section>
     <label class="inline"><input id="overwrite" type="checkbox" />列出已有內容的欄位（逐欄確認）</label>
     <label class="inline" id="cloud-label" hidden><input id="cloud" type="checkbox" />啟用 Cloudflare 輔助（傳送分類提示，可能計費）</label>

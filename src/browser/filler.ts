@@ -1,5 +1,5 @@
 import type { FillAction, FillReport } from '../common/types';
-import {currentTarget,refreshOptions,waitingForOptions,type Control} from './capture';
+import {currentTarget,recoverReplacement,refreshOptions,waitingForOptions,type Control} from './capture';
 
 function normalize(s:string):string {
   return s.normalize('NFKC').toLowerCase().replace(/[\s－-]/g,'');
@@ -38,24 +38,33 @@ interface Change {id:string;before:string;after:string}
 let history:Change[]=[];
 let busy=false;
 let expiry:number|undefined;
-export async function applyActions(actions:FillAction[],undo=false):Promise<FillReport> {
+export function historyIds():Set<string> { return new Set(history.map(c=>c.id)); }
+export function isFilling():boolean { return busy; }
+
+export async function applyActions(actions:FillAction[],undo=false,canContinue?:(node?:Control)=>boolean):Promise<FillReport> {
   if(busy) throw new Error('填寫中，請稍候');
   busy=true;
   try {
     const changes:Change[]=[],details:string[]=[];
     const attempts=undo ? history.slice().reverse() : actions.map(a=>({id:a.fieldId,before:'',after:a.value}));
+    const prior=canContinue ? history : [];
     history=[];
+    // Only controls valid when this batch started can be recovered after a re-render.
+    const approved=new Set(undo?[]:attempts.filter(item=>currentTarget(item.id)).map(item=>item.id));
     // Share one time budget across all dependent selects on this page.
     let optionsBudget=1800;
     for(const item of attempts) {
       if(!undo && waitingForOptions(item.id)) {
         const start=performance.now();
-        while(!refreshOptions(item.id) && performance.now()-start<optionsBudget)
+        while((!canContinue || canContinue()) && !refreshOptions(item.id) && performance.now()-start<optionsBudget)
           await new Promise(resolve=>setTimeout(resolve,60));
         optionsBudget=Math.max(0,optionsBudget-(performance.now()-start));
       }
-      const el=currentTarget(item.id,undo?item.after:undefined);
+      if(canContinue && !canContinue()) {details.push('已停止接續填寫');break;}
+      const el=currentTarget(item.id,undo?item.after:undefined) ??
+        (!undo && changes.length && approved.has(item.id) ? recoverReplacement(item.id) : undefined);
       if (!el) {details.push('欄位已變更');continue;}
+      if(canContinue && !canContinue(el)) {details.push('略過已編輯的欄位');continue;}
       const before=el.value;
       const after=undo?item.before:el instanceof HTMLSelectElement?option(el,item.after):item.after;
       if(after===undefined) {details.push('選項不符');continue;}
@@ -71,9 +80,10 @@ export async function applyActions(actions:FillAction[],undo=false):Promise<Fill
       } catch {details.push('網頁拒絕輸入');}
     }
     if(changes.length) await new Promise(resolve=>setTimeout(resolve,650));
-    const verified=changes.filter(c=>!!currentTarget(c.id,c.after));
+    const verified=changes.filter(c=>currentTarget(c.id,c.after) ||
+      (!undo && approved.has(c.id) && recoverReplacement(c.id,c.after)));
     if(!undo) {
-      history=verified;
+      history=prior.concat(verified);
       window.clearTimeout(expiry);
       expiry=window.setTimeout(discardHistory,120000);
     }

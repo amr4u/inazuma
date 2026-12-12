@@ -1,16 +1,57 @@
 import { rpc } from '../../src/app/rpc';
-import type { QuickSite, ProfileSummary, Preview, FillReport } from '../../src/common/types';
+import type { StepStatus, QuickSite, ProfileSummary, Preview, FillReport } from '../../src/common/types';
 
 let quickSite:QuickSite|undefined;
-interface Status { quickSite?:QuickSite; exists:boolean; unlocked:boolean; profiles:ProfileSummary[]; activeProfileId:string|null; providerConfigured:boolean }
+interface Status { steps?:StepStatus; quickSite?:QuickSite; exists:boolean; unlocked:boolean; profiles:ProfileSummary[]; activeProfileId:string|null; providerConfigured:boolean }
 const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const message = (text: string, error=false) => { element('message').textContent=text; element('message').className=`status ${error?'error':''}`; };
 function busy(value:boolean){
-  for(const id of ['fill','unlock','quick-fill','undo','profiles','overwrite','cloud'])
+  for(const id of ['fill','unlock','quick-fill','start-steps','undo','profiles','overwrite','cloud'])
     element<HTMLButtonElement|HTMLInputElement|HTMLSelectElement>(id).disabled=value;
 }
 
+let stepTimer:number|undefined;
+let stepVersion=0;
+function showSteps(state?:StepStatus|null){
+  const version=++stepVersion;
+  window.clearTimeout(stepTimer);
+  element('quick-actions').hidden=!!state;
+  element('step-controls').hidden=!state;
+  const site=quickSite;
+  if(!site || !state) return;
+  const seconds=Math.max(0,Math.ceil((state.expires-Date.now())/1000));
+  element('step-progress').textContent='剩餘 '+seconds+' 秒 · 已填 '+state.applied+' 欄 · 略過 '+state.skipped+' 欄';
+  stepTimer=window.setTimeout(async()=>{
+    try {
+      const next=await rpc<StepStatus|null>({type:'stepStatus',site});
+      if(version!==stepVersion) return;
+      showSteps(next);
+      if(!next) message('接續填寫已結束，請核對表單。');
+    } catch {
+      if(version===stepVersion) message('無法取得進度，請按停止或鎖定 Profile。',true);
+    }
+  },1000);
+}
+element('start-steps').addEventListener('click',async()=>{
+  if(!quickSite || token) return;
+  busy(true);
+  try {
+    const state=await rpc<StepStatus>({type:'startSteps',site:quickSite});
+    showSteps(state);
+    message('正在接續填寫。你可以關閉彈窗並自行切換表單步驟。');
+  } catch(e){message(e instanceof Error?e.message:'無法啟動接續填寫',true);}
+  finally {busy(false);}
+});
+element('stop-steps').addEventListener('click',async()=>{
+  try {
+    await rpc({type:'stopSteps'});
+    showSteps();
+    message('已停止接續填寫。');
+  } catch { message('未能停止，請切換分頁或鎖定 Profile。',true); }
+});
+
 async function load(): Promise<void> {
+  showSteps();
   quickSite=undefined;
   resetReview();
   const state = await rpc<Status>({type:'status'});
@@ -19,6 +60,7 @@ async function load(): Promise<void> {
   element('ready').hidden = !state.unlocked;
   if (!state.unlocked) return;
   quickSite=state.quickSite;
+  showSteps(state.steps);
   element('quick-site').textContent=quickSite?.origin??'';
   element('quick').hidden=!quickSite;
   const select = element<HTMLSelectElement>('profiles');
@@ -29,7 +71,7 @@ async function load(): Promise<void> {
   element('cloud-label').hidden=!state.providerConfigured;
   element<HTMLInputElement>('cloud').checked=false;
   message(
-    !state.profiles.length ? '請先建立 Profile。' : '可以開始填寫表單。');
+    state.steps ? '正在接續填寫，請自行切換表單步驟。' : !state.profiles.length ? '請先建立 Profile。' : '可以開始填寫表單。');
 }
 
 async function callAndRefresh(work:()=>Promise<unknown>):Promise<void> {
@@ -61,6 +103,7 @@ function resetReview(){
 for(const id of ['overwrite','cloud','profiles','lock']) element(id).addEventListener(id==='lock'?'click':'change',resetReview);
 element('cancel').addEventListener('click',()=>{ resetReview();message('已取消'); });
 element('fill').addEventListener('click',async()=>{
+  showSteps();
   resetReview();
   busy(true);
   try {
@@ -180,6 +223,7 @@ async function perform(undo:boolean,site?:QuickSite) {
   const ids=Array.from(element('rows').querySelectorAll<HTMLInputElement>('input:checked'),node=>node.value);
   if(!undo && !site && !ids.length) return message('請勾選要填的欄位',true);
   const current=token;
+  showSteps();
   resetReview();
   busy(true);
   try {

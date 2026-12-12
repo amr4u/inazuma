@@ -38,3 +38,5 @@ button:disabled { opacity:.55; cursor:wait; }
 #quick { padding:10px; background:color-mix(in srgb,#245db8 9%,transparent); border-radius:8px; overflow-wrap:anywhere; }
 #quick p { margin:4px 0 8px; }
 #copy-matches { margin-bottom:10px; }
+#start-steps, #stop-steps { width:100%; margin-top:8px; }
+#step-progress { margin:6px 0; font-variant-numeric:tabular-nums; }
