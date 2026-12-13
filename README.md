@@ -33,6 +33,21 @@ The earlier corpus contains 184 offline form snapshots, 156 of which were scorab
 
 When building v0.2.0 from source, check out the `v0.2.0` tag first.
 
+## Acknowledgements / 致謝與來源
+
+Inazuma builds on the work of the following projects and communities. Thank you to their authors and contributors.
+
+| Project | Contribution to Inazuma |
+|---|---|
+| [Jev Form Fill](https://github.com/takasek/jev-form-fill) | Japanese profile-formatting functions adapted from [`profile-formats.js` at commit `a9cd913`](https://github.com/takasek/jev-form-fill/blob/a9cd91323fd8ff225ca40301542550807e493dd8/profile-formats.js). Copyright (c) 2026 takasek; MIT License. [Original license notice included in v0.2.0](https://github.com/amr4u/inazuma/blob/v0.2.0/public/jev-form-fill-LICENSE.txt). |
+| [Chromium](https://github.com/chromium/chromium) | Public autofill form fixtures and field classifications used as a [benchmark corpus](https://github.com/chromium/chromium/tree/d32f60cb277e6d020aa0985699459b1d647478b5/components/test/data/autofill/heuristics), not as Inazuma's autofill engine. See the [benchmark methodology](https://github.com/amr4u/inazuma/blob/v0.2.0/docs/BENCHMARK.md). |
+| [WXT](https://wxt.dev/) and [Mozilla web-ext](https://github.com/mozilla/web-ext) | WebExtension development, build and release tooling. |
+| [Cloudflare Workers AI / Clef Omni](https://developers.cloudflare.com/workers-ai/models/clef-omni/) | Optional external AI decision provider. |
+
+特別感謝 Jev Form Fill 作者 takasek；Inazuma 的日文資料格式函式有改編自該專案，原作者著作權及 MIT 授權聲明隨 v0.2.0 提供。另感謝 Chromium 提供公開表單測試資料，以及 WXT、Mozilla 與 Cloudflare 提供相關工具及服務。
+
+Third-party components retain their respective licenses. The Jev Form Fill MIT notice applies to the adapted material; it does not by itself specify the license of the entire Inazuma project.
+
 ## 中文專案簡介
 
 Inazuma 是以本機辨識優先、注重個資保護的 Firefox 表單自動填寫擴充套件。支援加密 Profile、填寫預覽、復原、網站欄位配對記憶、回訪一鍵填寫，以及選用的 Cloudflare AI 輔助。不會自動送出表單。
