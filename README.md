@@ -46,7 +46,15 @@ Inazuma builds on the work of the following projects and communities. Thank you 
 
 特別感謝 Jev Form Fill 作者 takasek；Inazuma 的日文資料格式函式有改編自該專案，原作者著作權及 MIT 授權聲明隨 v0.2.0 提供。另感謝 Chromium 提供公開表單測試資料，以及 WXT、Mozilla 與 Cloudflare 提供相關工具及服務。
 
-Third-party components retain their respective licenses. The Jev Form Fill MIT notice applies to the adapted material; it does not by itself specify the license of the entire Inazuma project.
+Third-party components retain their respective licenses and copyright notices.
+
+## License / 授權
+
+Inazuma's own code and documentation in the public repository, including the v0.2.0 prerelease, are licensed under the [MIT License](LICENSE). Copyright (c) 2026 amr4u.
+
+Third-party materials retain their original terms, including the [Jev Form Fill MIT license notice](https://github.com/amr4u/inazuma/blob/v0.2.0/public/jev-form-fill-LICENSE.txt). The existing v0.2.0 tag and release assets have not been changed to add this file.
+
+Inazuma 公開版本（包含 v0.2.0 預發行版）中本專案自有的程式碼及文件採用 MIT 授權。第三方內容仍保留其原有著作權及授權條款。
 
 ## 中文專案簡介
 
