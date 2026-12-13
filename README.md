@@ -1,4 +1,56 @@
-# Decision Formfill — Firefox 專用表單自動填寫 Extension
+# Inazuma — Privacy-conscious form autofill for Firefox
+
+**Current tagged prerelease: [v0.2.0](https://github.com/amr4u/inazuma/releases/tag/v0.2.0). Experimental; use synthetic data for testing.**
+
+Inazuma is a standalone Firefox extension for semantic web form autofill. It matches fields locally by default, previews proposed values from encrypted user profiles, and can optionally use Cloudflare Clef Omni for unresolved fields. It is designed to minimize disclosure of personal data to external AI services and never submits forms automatically.
+
+## v0.2.0 at a glance
+
+- Local-first field matching, multiple encrypted profiles, preview, selective filling and undo.
+- Site- and profile-specific remembered mappings, one-click filling of remembered blank fields on HTTPS sites, and bounded continuation within the same document.
+- Split phone/postal-code fields, dynamic form updates, and native fields in open Shadow DOM (within documented limits).
+- Optional AI-assisted matching: explicit opt-in; requests omit profile values, raw labels, URLs, and option text. External AI still receives limited form-category information. Only the Cloudflare provider is implemented.
+- Firefox Desktop 140+ and Firefox for Android 142+ are targets; Android device acceptance is still pending.
+
+### Evidence and reproducibility
+
+| Test | Recorded result |
+|---|---:|
+| M1 Firefox Desktop 153.0 local HTTPS replay | 77/79 correct fields, 0 extra writes, 77/77 restored |
+| M1 dynamic redraw, dependent selects and open Shadow DOM | 5/5 fields filled and restored |
+| Earlier Chromium corpus replay (commit `6a3c5c4`, before site memory) | 1,243/1,331 scored fields correct (93.39%) |
+| Earlier corpus replay: fully correct with no unscored writes | 96/156 scored forms |
+| Earlier corpus replay: unscored extra writes | 172 |
+
+The earlier corpus contains 184 offline form snapshots, 156 of which were scorable. Development and evaluation used the same corpus; these numbers do not establish accuracy on unseen websites or general safety. The M1 acceptance test used temporary installation and synthetic data, with no external model or form submission. Signed-install acceptance, live-site behavior and end-to-end Cloudflare integration remain unverified in the tagged release documentation.
+
+## Getting started
+
+- [v0.2.0 release page](https://github.com/amr4u/inazuma/releases/tag/v0.2.0) — if the signed XPI is available, install it using Firefox's `about:addons` → Install Add-on From File. Otherwise follow the source-build instructions.
+- [v0.2.0 source and full instructions (繁體中文)](https://github.com/amr4u/inazuma/tree/v0.2.0)
+- [Benchmark methodology, per-form results and reproduction instructions](https://github.com/amr4u/inazuma/blob/v0.2.0/docs/BENCHMARK.md)
+- [Report issues and compatibility problems](https://github.com/amr4u/inazuma/issues) — use synthetic data; remove personal information, credentials and tokens.
+
+When building v0.2.0 from source, check out the `v0.2.0` tag first.
+
+## 中文專案簡介
+
+Inazuma 是以本機辨識優先、注重個資保護的 Firefox 表單自動填寫擴充套件。支援加密 Profile、填寫預覽、復原、網站欄位配對記憶、回訪一鍵填寫，以及選用的 Cloudflare AI 輔助。不會自動送出表單。
+
+目前公開的 v0.2.0 為預發行版。桌面版已完成部分本機回放驗收，尚未證明陌生網站的填寫成功率；Android 實機、正式簽署安裝及 Cloudflare 端到端整合仍待驗證。完整功能、安裝方式、限制及測試數據請參閱上方的版本文件。
+
+## Default branch / 預設分支說明
+
+The default branch currently contains v0.1.0 source and release-maintenance instructions. The v0.2.0 tag is the source of truth for the prerelease features and tests described above. The instructions below are retained for maintaining the default branch; do not use them as v0.2.0 documentation.
+
+目前 `main` 的程式碼仍為 v0.1.0。以下保留該分支原有的建置與發布維護說明；若要使用 v0.2.0，請依照上方連結取得該版本的原始碼及文件。
+
+---
+
+<details>
+<summary>v0.1.0 default-branch documentation / 預設分支原有文件</summary>
+
+## Decision Formfill — Firefox 專用表單自動填寫 Extension
 
 **狀態：v0.1.0 技術原型。已通過離線自動化測試；尚未完成 Firefox 真機與 Cloudflare API 實測。**
 
@@ -119,3 +171,5 @@ fixtures/           本機日文表單測試頁
 5. 密碼加密能保護離線檔案外洩，但不能保護已解鎖的 Extension 執行環境。
 6. 跨裝置資料不會自動同步，可下載加密 JSON 備份後在另一台 Firefox 匯入。
 7. `storage.local` 可能隨解除安裝而被刪除，因此備份很重要。
+
+</details>
