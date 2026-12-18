@@ -25,7 +25,7 @@ test('published-release helpers exercise real git, archives and offline GitHub A
 test('source archive includes rebuild inputs but excludes secrets, git and dependencies', () => {
   pythonCheck(`
 subprocess.run(['git', 'init', '-q', str(root)], check=True)
-files = {'package.json':'{"version":"0.1.0"}', 'package-lock.json':'{}', 'README.md':'review', 'wxt.config.ts':'', 'tsconfig.test.json':'{}', '.github/AMO_REVIEW.md':'npm ci; npm run build:offline', 'scripts/build-offline.cjs':'// source', 'entrypoints/background.ts':'// source', 'node_modules/fake.js':'secret', '.env':'secret', 'src/.env':'secret', 'src/credentials.json':'secret', '.git/config-secret':'secret'}
+files = {'LICENSE':'own MIT','public/jev-form-fill-LICENSE.txt':'adapted MIT','package.json':'{"version":"0.1.0"}', 'package-lock.json':'{}', 'README.md':'review', 'wxt.config.ts':'', 'tsconfig.test.json':'{}', '.github/AMO_REVIEW.md':'npm ci; npm run build:offline', 'scripts/build-offline.cjs':'// source', 'entrypoints/background.ts':'// source', 'node_modules/fake.js':'secret', '.env':'secret', 'src/.env':'secret', 'src/credentials.json':'secret', '.git/config-secret':'secret'}
 for name, content in files.items():
     p = root / name
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -37,10 +37,19 @@ for name, content in files.items():
 (root / 'scripts/build-offline.cjs').write_text("version:'0.1.0', id:'decision-formfill@local.example'")
 subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
 subprocess.run(['git', '-C', str(root), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture'], check=True)
+try:
+    m.prepare(root)
+except ValueError as error:
+    assert 'tag must already exist' in str(error)
+else:
+    raise AssertionError('Pre-tag prepare unexpectedly succeeded')
+assert not (root / 'release').exists()
 subprocess.run(['git', '-C', str(root), 'tag', 'v0.1.0'], check=True)
 m.prepare(root)
 with zipfile.ZipFile(root / 'release/inazuma-v0.1.0-source.zip') as archive:
     names = set(archive.namelist())
+    assert archive.read('LICENSE') == b'own MIT'
+    assert archive.read('public/jev-form-fill-LICENSE.txt') == b'adapted MIT'
     assert {'package-lock.json','scripts/build-offline.cjs','entrypoints/background.ts','.github/AMO_REVIEW.md'} <= names
     assert not any('secret' in name or '.env' in name or name.startswith(('node_modules/','.git/')) for name in names)
     assert 'src/credentials.json' not in names

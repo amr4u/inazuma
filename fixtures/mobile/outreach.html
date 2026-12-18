@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'none'; base-uri 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>步道導覽志工｜Inazuma 分步驗收</title>
+<style>
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#21352d;background:#f3f5ef}
+  main{max-width:38rem;margin:auto;padding:1rem;overflow-wrap:anywhere}
+  h1{margin:.3rem 0;font-size:1.55rem}
+  header{border-bottom:3px solid #356645;margin-bottom:1rem}
+  header small{font-weight:700;color:#356645}
+  details,fieldset{background:white;margin:0 0 1rem;border:1px solid #bdcabc;border-radius:.8rem;padding:.8rem;min-width:0}
+  summary,legend{color:#315a40;font-weight:700}
+  summary{min-height:44px;padding:.5rem;cursor:pointer}
+  label{display:block;margin:.3rem 0 1rem}
+  label:last-child{margin-bottom:.2rem}
+  input,select,button{font:inherit;display:block;width:100%;min-height:48px;border:1px solid #789480;
+    background:white;color:inherit;border-radius:.5rem;padding:.5rem}
+  :focus-visible{outline:3px solid #bd4e13;outline-offset:2px}
+  button{background:#255139;color:white;border:0;font-weight:650;cursor:pointer;margin:.8rem 0}
+  #result{display:block;font-weight:650;min-height:3rem}
+  #result[data-state=fail]{color:#943315}
+  #result[data-state=pass]{color:#225633}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <small>INAZUMA · 離線分步練習</small>
+    <h1>步道導覽志工登記</h1>
+    <p>請只用下方的虛構資料。頁面不會提交、儲存或傳送任何內容。</p>
+  </header>
+  <details>
+    <summary>準備測試用 Profile</summary>
+    <p>在空的測試資料庫新增這五個文字欄位。請保持 AI 關閉，先不要記住網站配對。</p>
+    <code>given_name　Robin<br>family_name　Example<br>email　robin@example.invalid<br>city　Delft<br>phone　0200000000</code>
+    <p>每一步都先核對預覽，再填入、返回這裡檢查。請在填寫後兩分鐘內復原，中途不要重新預覽。重新整理可從頭練習。</p>
+  </details>
+  <p id="guide" aria-live="polite">第 1 步。預覽應列出四個待填欄位，另有三個略過原因。填入後，城市選項會稍晚載入。</p>
+  <form autocomplete="off">
+    <div id="first">
+      <fieldset>
+        <legend>本人資料</legend>
+        <label>First name<input id="g" autocomplete="given-name"></label>
+        <label>Family name<input id="s" autocomplete="family-name"></label>
+        <label>電子郵件<input id="m" type="email" autocomplete="email"></label>
+        <label>城市<select id="c" autocomplete="address-level2"><option value="">請選擇</option></select></label>
+        <label>School name<input id="n" name="name"></label>
+        <label>Email subject<input id="subject" name="email"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Pet details</legend>
+        <label>Name<input id="pet" autocomplete="name"></label>
+      </fieldset>
+    </div>
+    <div id="second"></div>
+  </form>
+  <template id="step-two">
+    <fieldset>
+      <legend>聯絡方式</legend>
+      <label>聯絡電話<input id="tel" type="tel" autocomplete="tel"></label>
+      <label>City<input id="town" autocomplete="address-level2"></label>
+      <label>Phone model<input id="model" name="phone"></label>
+      <label>場次<input id="slot" value="早場"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Guest 2</legend>
+      <label>First name<input id="guest" autocomplete="given-name"></label>
+    </fieldset>
+  </template>
+  <button type="button" id="check">核對第 1 步填入</button>
+  <button type="button" id="next" hidden>開啟第 2 步</button>
+  <output id="result" role="status">尚未核對</output>
+</main>
+<script>
+  const el=id=>document.getElementById(id);
+  const fields=()=>Array.from(document.querySelectorAll('form input, form select'));
+  const hits=new Map(), edits=new Set();
+  let submissions=0, phase=0, timer, manualClear=false;
+  document.addEventListener('submit',e=>{e.preventDefault();submissions++},true);
+  document.addEventListener('input',e=>{
+    const node=e.target;
+    if(!node.form)return;
+    const id=node.id;
+    if(e.isTrusted){
+      edits.add(id);
+      if(phase===1 && id==='g' && !node.value)manualClear=true;
+    }else hits.set(id,(hits.get(id)||0)+1);
+    if(id==='m'){
+      clearTimeout(timer);
+      el('c').options.length=1;
+      if(node.value)timer=setTimeout(()=>{
+        el('c').add(new Option('Leiden','NL-L'));
+        el('c').add(new Option('Delft','NL-D'));
+      },350);
+    }
+  },true);
+  function report(ok,message){
+    el('result').dataset.state=ok?'pass':'fail';
+    el('result').textContent=message;
+  }
+  el('check').onclick=()=>{
+    const values=phase===0?{g:'Robin',s:'Example',m:'robin@example.invalid',c:'NL-D'}:
+        phase===2?{tel:'0200000000',town:'Delft',slot:'早場'}:phase===3?{slot:'早場'}:{};
+    const count=phase===0?1:2;
+    const changes={g:1,s:count,m:count,c:count};
+    if(phase>=2)changes.tel=changes.town=phase===2?1:2;
+    const wrong=fields().some(node=>node.value!==(values[node.id]??''));
+    const unexpected=[...hits.keys()].some(id=>!(id in changes));
+    const missed=Object.keys(changes).some(id=>hits.get(id)!==changes[id]);
+    const manual=phase===0?!edits.size:manualClear&&edits.size===1&&edits.has('g');
+    if(submissions || fields().length!==(phase<2?7:12) || wrong || unexpected || missed || !manual){
+      report(false,'尚未通過。請核對預覽、填入次數及手動清空的欄位。若改錯欄位可重新整理再試。');
+      return;
+    }
+    report(true,['第 1 步四欄正確，沒有多填。','保留手動清空，其餘三欄已復原。','第 2 步兩欄正確，其他欄位均未變動。','兩步都通過。共填入六欄，保留一次手動清空，復原五欄，沒有提交。'][phase]);
+    if(phase===0){
+      phase=1;
+      el('guide').textContent='手動清空 First name，再用 Inazuma 復原其餘三欄。';
+      el('check').textContent='核對第 1 步復原';
+    }else if(phase===1){
+      el('check').hidden=true;
+      el('next').hidden=false;
+      el('guide').textContent='按「開啟第 2 步」才會載入下一組欄位。';
+    }else if(phase===2){
+      phase=3;
+      el('guide').textContent='用 Inazuma 復原剛才填入的兩欄。';
+      el('check').textContent='核對第 2 步復原';
+    }else{
+      el('guide').textContent='完成練習。重新整理即可再試。';
+      el('check').hidden=true;
+    }
+  };
+  el('next').onclick=()=>{
+    if(phase!==1 || el('next').hidden)return;
+    phase=2;
+    el('first').hidden=true;
+    el('second').append(el('step-two').content.cloneNode(true));
+    el('next').hidden=true;
+    el('check').hidden=false;
+    el('check').textContent='核對第 2 步填入';
+    el('guide').textContent='第 2 步。重新預覽，應列出兩個待填欄位與三個略過原因，再填入。';
+    el('result').textContent='等待第 2 步核對';
+    el('result').removeAttribute('data-state');
+    el('guide').scrollIntoView({block:'start'});
+  };
+</script>
+</body>
+</html>

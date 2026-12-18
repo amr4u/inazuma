@@ -1,10 +1,16 @@
+import { join } from 'node:path';
 import { defineConfig } from 'wxt';
 
 export default defineConfig({
+  hooks: {
+    'build:publicAssets': (wxt, files) => {
+      files.push({absoluteSrc: join(wxt.config.root, 'LICENSE'), relativeDest: 'LICENSE.txt'});
+    },
+  },
   manifest: {
     name: 'Decision Formfill',
     description: 'Decision-driven form filling with local encrypted profiles.',
-    version: '0.1.0',
+    version: '0.2.1',
     permissions: ['storage', 'tabs', '<all_urls>', 'https://api.cloudflare.com/*'],
     browser_specific_settings: {
       gecko: {

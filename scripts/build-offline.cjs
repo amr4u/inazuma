@@ -48,7 +48,7 @@ for(const section of ['popup','options']) {
 }
 const manifest={
   manifest_version:2,
-  name:'Decision Formfill',version:'0.1.0',
+  name:'Decision Formfill',version:'0.2.1',
   description:'Decision-driven form filling with encrypted local profiles.',
   browser_specific_settings:{gecko:{id:'decision-formfill@local.example',strict_min_version:'140.0',
     data_collection_permissions:{required:['websiteContent','browsingActivity','authenticationInfo']}},gecko_android:{strict_min_version:'142.0'}},
@@ -58,5 +58,7 @@ const manifest={
   browser_action:{default_title:'Decision Formfill',default_popup:'popup/index.html'},
   options_ui:{page:'options/index.html',open_in_tab:true},
 };
+write('LICENSE.txt',fs.readFileSync(path.join(root,'LICENSE')));
+write('jev-form-fill-LICENSE.txt',fs.readFileSync(path.join(root,'public/jev-form-fill-LICENSE.txt')));
 write('manifest.json',JSON.stringify(manifest,null,2));
 console.log(`Built Firefox extension at ${target}`);

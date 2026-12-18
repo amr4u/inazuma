@@ -1,7 +1,7 @@
 :root { font-family: system-ui,-apple-system,'Noto Sans TC',sans-serif; color-scheme:light dark; font-size:14px; }
 * { box-sizing:border-box; }
 body { margin:0; padding:18px; line-height:1.5; }
-.popup { width: min(360px,100%); min-width: 290px; }
+.popup { width: min(360px,100%); min-width:min(290px,100%); }
 .options { width:min(720px,100%); margin:auto; }
 header { display:flex; align-items:center; justify-content:space-between; font-size:18px; border-bottom:1px solid #9997; padding-bottom:10px; }
 h2 { margin:0 0 12px; font-size:17px; } h3 { font-size:14px; margin-bottom:6px; }
@@ -24,3 +24,35 @@ button:disabled { opacity:.55; cursor:wait; }
 .field-grid label { margin:0; }
 .field-row .button-row { justify-content:flex-end; }
 @media(max-width:490px) { .options { padding:12px; } .field-grid { grid-template-columns:1fr; } }
+[hidden] { display:none !important; }
+#review { overflow-wrap:anywhere; }
+#rows { max-height:175px; overflow:auto; }
+#rows label { margin:0; padding:8px 0; border-bottom:1px solid #8884; }
+#review button, #undo { margin-top:8px; }
+#unfilled, #corrections { margin-top:10px; border:1px solid #8886; border-radius:8px; padding:8px; }
+#unfilled-list, #outcome-list { overflow-wrap:anywhere; max-height:155px; overflow:auto; margin:8px 0 0; padding-left:20px; }
+#unfilled summary, #corrections summary, #extra-outcomes summary { cursor:pointer; font-weight:600; }
+#mappings { max-height:180px; overflow:auto; }
+#mappings label { display:block; margin:0 0 10px; }
+#mappings select { width:100%; min-width:0; font-weight:400; }
+#review button:disabled { cursor:default; }
+#quick { padding:10px; background:color-mix(in srgb,#245db8 9%,transparent); border-radius:8px; overflow-wrap:anywhere; }
+#quick p { margin:4px 0 8px; }
+#copy-matches { margin-bottom:10px; }
+#start-steps, #stop-steps { width:100%; margin-top:8px; }
+#step-progress { margin:6px 0; font-variant-numeric:tabular-nums; }
+.field-row summary { cursor:pointer; font-size:.85rem; opacity:.85; }
+.field-row details[open] summary { margin-bottom:10px; }
+.options summary { cursor:pointer; }
+.field-info:not(:empty) { margin-bottom:8px; color:color-mix(in srgb,CanvasText 80%,Canvas); }
+@media(min-width:570px) {
+  #sources, #field-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  #field-list .field-row { margin:0; min-width:0; }
+  #field-list .field-row:has(details[open]) { grid-column:1/-1; }
+  #add-field { margin-top:12px; }
+}
+
+@media (max-width:360px) {
+  .popup { padding:12px; overflow-wrap:anywhere; }
+  .popup button, .popup select, .popup label.inline, .popup summary { min-height:44px; }
+}
