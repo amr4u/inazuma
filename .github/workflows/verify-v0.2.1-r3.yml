@@ -2,15 +2,19 @@ name: Verify Inazuma v0.2.1 candidate
 on:
   push:
     branches: [ci/inazuma-v0.2.1-r3]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   preflight:
+    if: github.event_name == 'push' || (github.head_ref == 'ci/inazuma-v0.2.1-r3' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
