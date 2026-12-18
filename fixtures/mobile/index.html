@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>陶藝體驗｜Inazuma 離線驗收</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;background:#f6f3ed;color:#302b25;font:1rem/1.55 system-ui,sans-serif}
+  main {width:min(100%,39rem);margin:auto;padding:1rem;overflow-wrap:anywhere}
+  header {border-bottom:2px solid #873b23;margin-bottom:1rem}
+  h1 {font-size:1.7rem;line-height:1.25;margin:.35rem 0}
+  small {color:#873b23;font-weight:700;letter-spacing:.08em}
+  details,fieldset {background:#fffdf9;border:1px solid #cbbfad;border-radius:12px;min-width:0;margin:0 0 1rem;padding:1rem}
+  summary,legend {font-weight:650;color:#73351f}
+  summary {cursor:pointer}
+  ol {padding-left:1.35rem;margin-bottom:0}
+  code {white-space:normal}
+  ul {list-style:none;padding:0}
+  li+li {margin-top:.35rem}
+  label {display:block;margin-bottom:.65rem}
+  label:last-child {margin-bottom:0}
+  input,button {font:inherit;display:block;width:100%;min-height:46px;border-radius:8px}
+  input {margin-top:.2rem;padding:.6rem;background:white;border:1px solid #9b8c7a;color:inherit}
+  button {border:none;background:#205448;color:#fff;font-weight:650;margin:.7rem 0;padding:.5rem;cursor:pointer}
+  :focus-visible {outline:3px solid #d36628;outline-offset:2px}
+  output {display:block;min-height:3.1rem;font-weight:650}
+  output[data-state=pass] {color:#205448}
+  output[data-state=fail] {color:#962a12}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <small>INAZUMA　離線練習</small>
+    <h1>陶藝體驗報名</h1>
+    <p>只用下方的虛構資料。此頁不傳送或儲存內容。</p>
+  </header>
+  <details>
+    <summary>測試資料與操作順序</summary>
+    <p>在空的本機測試資料庫建立一份自訂 Profile，加入以下五個文字欄位。不要啟用雲端輔助。</p>
+    <ul>
+      <li><code>family_name</code>　Example</li>
+      <li><code>given_name</code>　Robin</li>
+      <li><code>email</code>　robin@example.invalid</li>
+      <li><code>city</code>　Delft</li>
+      <li><code>phone</code>　0200000000</li>
+    </ul>
+    <ol>
+      <li>開啟 Inazuma 預覽，核對五欄待填和四個略過原因。</li>
+      <li>填入預設勾選的五欄，回到本頁按「核對填入」。</li>
+      <li>手動清空「城市」，再由 Inazuma 復原上次填寫。</li>
+      <li>回到本頁按「核對復原」。重新整理即可再試。</li>
+    </ol>
+  </details>
+  <form>
+    <fieldset>
+      <legend>本人資料</legend>
+      <label>姓<input id="last" autocomplete="family-name"></label>
+      <label>名<input id="first" autocomplete="given-name"></label>
+      <label>電子郵件<input id="mail" type="email" autocomplete="email"></label>
+      <label>城市<input id="town" autocomplete="address-level2"></label>
+      <label>電話<input id="phone" type="tel" autocomplete="tel"></label>
+      <label>公司<input id="org"></label>
+      <label>釉色偏好<input id="glaze"></label>
+      <label>時段<input id="slot" value="上午"></label>
+    </fieldset>
+    <fieldset>
+      <legend>陪同者 2</legend>
+      <label>電子郵件<input id="other" type="email" autocomplete="email"></label>
+    </fieldset>
+  </form>
+  <button id="verify-fill" type="button">核對填入</button>
+  <button id="verify-undo" type="button">核對復原</button>
+  <output id="result" aria-live="polite">尚未核對</output>
+</main>
+<script>
+  const fields = Array.from(document.forms[0].elements).filter(el=>el instanceof HTMLInputElement);
+  const blank = new Map(fields.map(el=>[el.id,el.defaultValue]));
+  const expected = new Map(Object.entries({last:'Example',first:'Robin',mail:'robin@example.invalid',town:'Delft',phone:'0200000000'}));
+  const inputs = new Map(fields.map(el=>[el.id,0]));
+  let submitted=false, filled=false, cleared=false;
+  document.addEventListener('submit', event=>{
+    event.preventDefault();
+    submitted=true;
+  },true);
+  document.addEventListener('input', event=>{
+    const {id,value}=event.target;
+    event.target.dataset.writes=String(Number(event.target.dataset.writes||0)+1);
+    if(event.isTrusted) {
+      if(filled && id==='town' && !value)cleared=true;
+    } else inputs.set(id,(inputs.get(id)||0)+1);
+  },true);
+  function verify(undo){
+    const problems=[];
+    if(submitted)problems.push('收到提交事件');
+    if(undo && !filled)problems.push('先核對填入');
+    if(undo && !cleared)problems.push('先手動清空城市');
+    for(const el of fields){
+      const target=expected.has(el.id);
+      const value=target && !undo ? expected.get(el.id) : blank.get(el.id);
+      const writes=target ? (undo && el.id!=='town' ? 2 : 1) : 0;
+      if(el.value!==value || inputs.get(el.id)!==writes)problems.push(el.labels[0].textContent.trim());
+    }
+    if(!undo)filled=!problems.length;
+    const result=document.getElementById('result');
+    result.dataset.state=problems.length?'fail':'pass';
+    result.textContent=problems.length ? '待核對　'+problems.join('、') :
+      undo ? '已復原四欄，城市保留手動清空。其餘欄位未變，無提交。' : '五欄正確，其他四欄未變，無提交。請手動清空城市再復原。';
+  }
+  document.getElementById('verify-fill').onclick=()=>verify(false);
+  document.getElementById('verify-undo').onclick=()=>verify(true);
+</script>
+</body>
+</html>

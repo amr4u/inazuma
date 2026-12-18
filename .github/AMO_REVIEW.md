@@ -34,7 +34,8 @@ npx --no-install web-ext lint --self-hosted --source-dir dist-firefox-offline --
 ```
 
 The complete unsigned payload is **`dist-firefox-offline/`**, including
-`manifest.json`, `background.js`, `content.js`, popup and options HTML/JS/CSS.
+`manifest.json`, `background.js`, `content.js`, popup and options HTML/JS/CSS,
+`LICENSE.txt` and `jev-form-fill-LICENSE.txt`.
 Compare its file names and bytes with the signed XPI, ignoring only Mozilla's
 `META-INF/` signature files. There should be no other differences. The packaging
 helper does not modify the JavaScript. `npm test` additionally typechecks core
@@ -56,11 +57,20 @@ work end to end. To inspect without Cloudflare credentials, temporarily load the
 rebuilt manifest in Firefox and use `fixtures/japanese-form.html`; automated tests
 exercise the provider path with a mock.
 
-The extension never submits forms automatically. It stores profiles and the
-user-supplied Cloudflare token encrypted locally. When filling, page labels,
-field descriptions and URL paths are sent to Cloudflare; actual profile values
-are resolved locally rather than included in the decision request body. Review
-`README.md` for permission disclosures, limitations and setup instructions.
+The extension never submits forms automatically. Profile data and the
+user-supplied Cloudflare token are encrypted in local storage. Local matching
+does not contact Cloudflare. If the user explicitly requests AI assistance,
+the extension sends selected form-category and structure signals, such as field
+types, matching vocabulary, nearby field categories and length constraints, to
+Cloudflare Workers AI. For choice questions it also sends the relevant
+standard categories available from the selected Profile for this batch,
+which can reveal which categories are populated. The personal-name review
+question uses fixed choices. Custom Profile keys and descriptions stay local.
+Profile values, raw page labels and placeholders, page
+URLs and option text are not in the request body. The request uses the
+user-configured Cloudflare account ID and bearer token for authentication.
+Candidate values are resolved locally; AI-assisted fills require confirmation.
+See the versioned candidate notes and README for the scope and limitations.
 
 Official references:
 - https://extensionworkshop.com/documentation/publish/source-code-submission/

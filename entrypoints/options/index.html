@@ -8,7 +8,7 @@
 </head>
 <body class="options">
   <header><strong>Decision Formfill</strong><span class="small">設定 / Profiles</span></header>
-  <p class="subhead">僅支援 Firefox，Profile 資料加密後保存在本機。按下智慧填寫時，頁面欄位描述與網址資訊會傳送給 Cloudflare Decision API；Profile 值不由本程式傳送。</p>
+  <p class="subhead">Profile 加密保存在本機。預設離線配對，選用 Cloudflare 時會傳送本批候選欄位相關的已填標準資料類別（含可組合的姓名）、固定提示、必填與長度限制、相鄰欄位類別等表單線索，不傳送網址、欄位原文或 Profile 值。密碼及標為機密的欄位不會自動填寫。</p>
   <div id="message" role="status" class="status"></div>
   <section id="create-vault" hidden class="panel">
     <h2>建立加密資料庫</h2>
@@ -31,16 +31,32 @@
   </section>
   <main id="settings" hidden>
     <section class="panel">
-      <div class="heading-row"><h2>Decision API</h2><span class="small">Cloudflare Clef-omni</span></div>
+      <details><summary>實驗性 AI 輔助與用量 · Cloudflare Clef-omni</summary>
+      <p id="ai-usage" class="small"></p>
+      <label>本月 Token 停止門檻（0 表示不限）<input type="number" id="limit" min="0" step="1"></label>
+      <button type="button" id="save-limit">儲存門檻</button>
+      <p class="help">依本機資料庫及 UTC 月份統計。單次可超過門檻。設有門檻時，用量未回報或已達門檻就暫停後續請求。</p>
       <label>Account ID<input id="account-id" type="text" autocapitalize="off" /></label>
       <label>API Token（留空表示維持原設定）<input id="api-token" type="password" autocomplete="new-password" /></label>
       <div class="button-row"><button id="save-provider" type="button">儲存 API 設定</button><span id="provider-status" class="small"></span></div>
+      </details>
     </section>
     <section class="panel">
-      <div class="heading-row"><h2>Profiles</h2><button id="new-profile" type="button">新增 Profile</button></div>
+      <h2>我的 Profile</h2>
+      <label>欄位範本<select id="template"></select></label>
+      <div class="button-row"><button id="new-profile" type="button">依範本新增</button>
+        <button id="extend-profile" type="button">補齊目前欄位</button></div>
+      <p class="help">補齊只新增缺少的欄位，儲存後才生效。共用來源可在下方設定，請確認填寫對象。生日只在本機處理，需在預覽中手動勾選。部分細項僅供保存或手動配對。</p>
       <label>編輯 Profile<select id="profile-picker"></select></label>
       <label>名稱<input id="profile-name" type="text" placeholder="例如：個人資料" /></label>
-      <h3>資料欄位</h3>
+      <details id="source-details">
+        <summary>共用資料來源</summary>
+        <p class="help">選擇其他 Profile 後，該分類會完整使用來源的最新資料。來源留空的欄位也會保持空白。下方仍可編輯本地原值。更換來源會清除受影響的網站記憶。</p>
+        <div id="sources"></div>
+      </details>
+      <label>檢視資料欄位<select id="category"><option value="">全部類別</option></select></label>
+      <p class="small" id="field-count" aria-live="polite"></p>
+      <label><input id="show-paused" type="checkbox"> 顯示已暫停的欄位以便恢復</label>
       <div id="field-list"></div>
       <button id="add-field" type="button">＋ 新增欄位</button>
       <div class="button-row"><button id="save-profile" type="button" class="primary">儲存 Profile</button><button id="delete-profile" type="button" class="danger">刪除</button></div>

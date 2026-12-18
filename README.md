@@ -64,9 +64,11 @@ Inazuma 是以本機辨識優先、注重個資保護的 Firefox 表單自動填
 
 ## Default branch / 預設分支說明
 
-The default branch currently contains v0.1.0 source and release-maintenance instructions. The v0.2.0 tag is the source of truth for the prerelease features and tests described above. The instructions below are retained for maintaining the default branch; do not use them as v0.2.0 documentation.
+The development source for the next prerelease is described in the [v0.2.1 candidate notes](docs/NEXT-RELEASE.md). Until it is published, the latest tagged prerelease remains v0.2.0. The older documentation below is retained for release-maintenance instructions.
 
-目前 `main` 的程式碼仍為 v0.1.0。以下保留該分支原有的建置與發布維護說明；若要使用 v0.2.0，請依照上方連結取得該版本的原始碼及文件。
+候選版在使用者勾選 AI 輔助後，會把表單分類線索，以及本批候選欄位相關且有資料的標準 Profile 類別送至 Cloudflare。這可能透露已填哪些類別。實際值、自訂資料鍵、原始標籤與頁面網址留在本機。
+
+下一版候選的變更與驗收限制見上方連結。正式發布前，目前公開預發行版仍為 v0.2.0；下方保留歷史說明與發布流程。
 
 ---
 
